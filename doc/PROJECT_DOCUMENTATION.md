@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.5.0
+### Version: 0.12.1
 **Developer:** Akash.p(skye)
 
 ---
@@ -48,7 +48,7 @@ Create a futuristic AI operating system that combines:
 | OpenCV | Camera Processing |
 | MediaPipe | Hand Tracking |
 | NumPy | Mathematical Operations |
-| YOLO | Object Detection (Future) |
+| YOLO | Real-Time Object Detection |
 | OpenAI API | AI Features (Future) |
 
 ---
@@ -57,25 +57,32 @@ Create a futuristic AI operating system that combines:
 
 ```
 HoloVision AI/
-
-src/
-│
-├── hand_tracking/
-│
-├── gestures/
-│
-├── ui/
-│
-├── object_detection/
-│
-├── utils/
-│
-└── main.py
-
-assets/
-
-PROJECT_DOCUMENTATION.md
-README.md
+├── main.py
+├── requirements.txt
+├── src/
+│   ├── core/
+│   │   ├── camera.py
+│   │   └── engine.py
+│   ├── hand_tracking/
+│   │   └── hand_detector.py
+│   ├── gestures/
+│   │   ├── gesture_database.py
+│   │   └── gesture_detector.py
+│   ├── object_detection/
+│   │   └── object_detector.py
+│   ├── ui/
+│   │   ├── hud.py
+│   │   └── virtual_objects.py
+│   └── utils/
+│       └── fps.py
+├── tests/
+├── assets/
+│   ├── images/
+│   ├── models/
+│   └── sounds/
+├── doc/
+│   └── PROJECT_DOCUMENTATION.md
+└── README.md
 ```
 
 ---
@@ -420,7 +427,7 @@ Version: v0.9.0
 
 Next Milestone: AI Object Detection (YOLO)
 
-# ✅ Milestone 9 — Basic Gesture Recognition
+# ✅ Milestone 10 — Basic Gesture Recognition
 
 ## Goal
 Detect common hand gestures and display them on the HUD.
@@ -446,9 +453,9 @@ HoloVision can now recognize basic hand gestures and display them in real time.
 ## Status
 ✅ Completed
 
-Version: v0.9.0
+Version: v0.10.0
 
-Next Milestone: Advanced Gesture Recognition
+Next Milestone: Gesture Database
 
 
 # ✅ Milestone 11 — Gesture Database
@@ -492,8 +499,8 @@ Integrate YOLOv8 into HoloVision AI for real-time object recognition.
 - Confidence Scores
 
 ## Files
-- Created: src/ai/object_detector.py
-- Modified: main.py
+- Created: `src/object_detection/object_detector.py`
+- Modified: `src/core/engine.py`, `main.py`
 
 ## Concepts Learned
 - Deep Learning
@@ -509,7 +516,28 @@ HoloVision AI can now detect and identify real-world objects in real time.
 
 Version: v0.12.0
 
-Next: Gesture + Object Interaction
+---
+
+# ✅ v0.12.1 — Bug Fixes, Core Engine Implementation & Tests
+
+## Goal
+Resolve interaction/detection bugs, complete the modular core architecture, and add automated test coverage.
+
+## Improvements Completed
+- Fixed multi-object stacking during pinch drag and stuck grabs when hands leave the frame.
+- Wired full two-hand interaction (independent grabs, target pointing, and landmark drawing for all hands).
+- Upgraded `GestureDetector` to be handedness- and rotation-agnostic (both left/right hands and sideways Thumbs Up).
+- Compacted `HUD` and repositioned virtual objects to eliminate UI overlap.
+- Implemented `Camera` (`src/core/camera.py`), `HoloVisionEngine` (`src/core/engine.py`), and smoothed `FPSCounter` (`src/utils/fps.py`).
+- Consolidated `ObjectDetector` into `src/object_detection/object_detector.py`, cleaned up misnamed/empty scaffold files, and converted `requirements.txt` to UTF-8.
+- Added automated unit tests in `tests/`.
+
+## Status
+✅ Completed
+
+Version: v0.12.1
+
+Next: Milestone 13 — Gesture + Real-World Object Interaction
 
 # 📚 Engineering Concepts Learned
 
@@ -557,18 +585,18 @@ Next: Gesture + Object Interaction
 
 ---
 
-## Phase 2 (Next)
+## Phase 2 (In Progress)
 
-- [ ] HUD Interface
-- [ ] Multiple Objects
+- [x] HUD Interface
+- [x] Multiple Objects
 - [ ] Buttons
 - [ ] Sliders
 
 ---
 
-## Phase 3
+## Phase 3 (In Progress)
 
-- [ ] YOLO Object Detection
+- [x] YOLO Object Detection
 - [ ] AI Scanner
 - [ ] Object Information
 - [ ] AI Assistant
@@ -596,10 +624,10 @@ Next: Gesture + Object Interaction
 # 📈 Current Progress
 
 ```
-██████████░░░░░░░░░░ 50%
+█████████████░░░░░░░ 65%
 ```
 
-Version: **0.5.0**
+Version: **0.12.1**
 
 ---
 
