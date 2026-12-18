@@ -11,11 +11,16 @@ class HUD:
         object_count,
         fps,
         finger_states=None,
+        hand_count=None,
+        target_name=None,
     ):
 
         overlay = frame.copy()
 
-        cv2.rectangle(overlay, (10, 10), (350, 320), (40, 40, 40), -1)
+        panel_x1, panel_y1 = 10, 10
+        panel_x2, panel_y2 = 235, 295
+
+        cv2.rectangle(overlay, (panel_x1, panel_y1), (panel_x2, panel_y2), (40, 40, 40), -1)
 
         cv2.addWeighted(
             overlay,
@@ -26,54 +31,68 @@ class HUD:
             frame,
         )
 
-        cv2.rectangle(frame, (10, 10), (350, 320), (255, 255, 255), 2)
+        cv2.rectangle(frame, (panel_x1, panel_y1), (panel_x2, panel_y2), (255, 255, 255), 2)
 
         cv2.putText(
             frame,
             "HOLOVISION AI",
-            (25, 35),
+            (22, 34),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
+            0.65,
             (255, 255, 255),
             2,
         )
 
-        colour = (0, 255, 0) if hand_detected else (0, 0, 255)
+        if hand_count is None:
+            hand_count = 1 if hand_detected else 0
 
-        hand_text = "Detected" if hand_detected else "Not Detected"
+        colour = (0, 255, 0) if hand_count > 0 else (0, 0, 255)
+        if hand_count == 0:
+            hand_text = "None"
+        elif hand_count == 1:
+            hand_text = "1 Hand"
+        else:
+            hand_text = f"{hand_count} Hands"
 
-        cv2.putText(frame, f"Hand : {hand_text}", (25, 70),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, colour, 2)
+        cv2.putText(frame, f"Hands   : {hand_text}", (22, 60),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, colour, 2)
 
-        cv2.putText(frame, f"Gesture : {gesture}", (25, 100),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255,255,255),2)
+        cv2.putText(frame, f"Gesture : {gesture}", (22, 84),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
-        cv2.putText(frame, f"Objects : {object_count}", (25,130),
-                    cv2.FONT_HERSHEY_SIMPLEX,0.6,(255,255,255),2)
+        cv2.putText(frame, f"Objects : {object_count}", (22, 108),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
-        cv2.putText(frame, f"FPS : {int(fps)}",(25,160),
-                    cv2.FONT_HERSHEY_SIMPLEX,0.6,(255,255,255),2)
+        cv2.putText(frame, f"FPS     : {int(fps)}", (22, 132),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+
+        target_display = target_name if target_name else "NONE"
+        target_color = (0, 255, 0) if target_name else (200, 200, 200)
+        cv2.putText(frame, f"Target  : {target_display}", (22, 156),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, target_color, 2)
+
+        cv2.line(frame, (20, 168), (panel_x2 - 10, 168), (120, 120, 120), 1)
 
         if finger_states is not None:
 
-            names = ["Thumb","Index","Middle","Ring","Pinky"]
+            names = ["Thumb", "Index", "Middle", "Ring", "Pinky"]
 
-            y = 200
+            y = 192
 
-            for name,state in zip(names,finger_states):
+            for name, state in zip(names, finger_states):
 
                 text = "OPEN" if state else "CLOSED"
 
-                color = (0,255,0) if state else (0,0,255)
+                color = (0, 255, 0) if state else (0, 0, 255)
 
                 cv2.putText(
                     frame,
-                    f"{name}: {text}",
-                    (25,y),
+                    f"{name:<6}: {text}",
+                    (22, y),
                     cv2.FONT_HERSHEY_SIMPLEX,
-                    0.5,
+                    0.48,
                     color,
                     2,
                 )
 
-                y += 25
+                y += 22
