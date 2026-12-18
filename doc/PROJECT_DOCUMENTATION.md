@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.12.1
+### Version: 0.14.0
 **Developer:** Akash.p(skye)
 
 ---
@@ -69,8 +69,10 @@ HoloVision AI/
 │   │   ├── gesture_database.py
 │   │   └── gesture_detector.py
 │   ├── object_detection/
-│   │   └── object_detector.py
+│   │   ├── object_detector.py
+│   │   └── object_scanner.py
 │   ├── ui/
+│   │   ├── controls.py
 │   │   ├── hud.py
 │   │   └── virtual_objects.py
 │   └── utils/
@@ -539,6 +541,78 @@ Version: v0.12.1
 
 Next: Milestone 13 — Gesture + Real-World Object Interaction
 
+---
+
+# ✅ Milestone 13 — Gesture + Real-World Object Interaction (AI Scanner)
+
+## Goal
+Connect hand gestures with real-world YOLOv8 object detections to scan, lock onto, inspect, and capture physical objects in real time.
+
+## Features Added
+- Animated cyan holographic scan sweep (`0% -> 100%`) when pointing at a detected object (`~0.75s` dwell)
+- Instant target lock-on with `Thumbs Up` gesture while pointing
+- Continuous locked-object tracking across YOLO refresh intervals with brief occlusion grace period
+- Floating HUD-safe Holographic Info Card displaying class name, confidence bar, pixel dimensions, screen area percentage, and center coordinates
+- Clean cropped object snapshots saved to `screenshots/` via `Peace` gesture (or `c` key) with anti-spam cooldown and visual capture toast
+- Target unlock via held `Fist` gesture (or `x` key)
+- Automatic scanner pause while dragging virtual objects to prevent gesture conflicts
+
+## Files
+- Created: `src/object_detection/object_scanner.py`
+- Created: `tests/test_scanner.py`
+- Modified: `src/core/engine.py`, `src/ui/hud.py`, `README.md`
+
+## Concepts Learned
+- State Machines & Dwell Timers
+- Object Tracking Across Detection Frames
+- Non-Overlapping Dynamic UI Placement
+- Clean Frame Buffering for Image Capture
+
+## Result
+Users can now scan and lock onto real-world objects with a holographic reticle, inspect live object metadata on a floating card, and snap clean cropped photos using hand gestures.
+
+## Status
+✅ Completed
+
+Version: v0.13.0
+
+Next: Milestone 14 — Interactive Floating UI (Virtual Buttons & Sliders)
+
+---
+
+# ✅ Milestone 14 — Interactive Floating UI (Virtual Buttons & Sliders)
+
+## Goal
+Add gesture-controlled floating buttons and sliders so users can control detection, visuals, and virtual objects directly in mid-air.
+
+## Features Added
+- `VirtualButton` supporting both instant **pinch-click** and hands-free **hover-dwell** (`0.45s`) with visual progress bar, press flash, and anti-spam cooldown
+- `VirtualSlider` supporting live **pinch-drag** adjustment of YOLOv8 confidence (`15%–90%`) synced directly to `ObjectDetector`
+- `FloatingControlPanel` positioned cleanly in the top-right bar (`YOLO: ON/OFF`, `HANDS: ON/OFF`, `+ OBJECT`, `RESET`, and `YOLO CONF` slider) with zero overlap against the HUD, virtual objects, and scanner info cards
+- Fingertip cursor ring feedback when aiming at floating controls
+- Mutual exclusion between virtual-object dragging, floating UI interaction, and object scanning so controls never conflict
+
+## Files
+- Created: `src/ui/controls.py`
+- Created: `tests/test_controls.py`
+- Modified: `src/core/engine.py`, `src/object_detection/object_scanner.py`, `README.md`
+
+## Concepts Learned
+- Air-UI Hit Testing & Dwell Interaction
+- Pinch-Drag Value Mapping & Hysteresis
+- Interaction Priority & Conflict Prevention
+- Non-Overlapping Multi-Panel Layout
+
+## Result
+Phase 2 of the HoloVision AI roadmap is complete: users can toggle YOLO/hand landmarks, spawn or reset virtual objects, and tune YOLO confidence live in mid-air.
+
+## Status
+✅ Completed
+
+Version: v0.14.0
+
+Next: Milestone 15 — Sci-Fi Holographic Visuals & Smooth Tracking
+
 # 📚 Engineering Concepts Learned
 
 ✔ Virtual Environments
@@ -585,20 +659,20 @@ Next: Milestone 13 — Gesture + Real-World Object Interaction
 
 ---
 
-## Phase 2 (In Progress)
+## Phase 2 (Completed)
 
 - [x] HUD Interface
 - [x] Multiple Objects
-- [ ] Buttons
-- [ ] Sliders
+- [x] Buttons
+- [x] Sliders
 
 ---
 
 ## Phase 3 (In Progress)
 
 - [x] YOLO Object Detection
-- [ ] AI Scanner
-- [ ] Object Information
+- [x] AI Scanner
+- [x] Object Information
 - [ ] AI Assistant
 
 ---
@@ -624,10 +698,10 @@ Next: Milestone 13 — Gesture + Real-World Object Interaction
 # 📈 Current Progress
 
 ```
-█████████████░░░░░░░ 65%
+███████████████░░░░░ 75%
 ```
 
-Version: **0.12.1**
+Version: **0.14.0**
 
 ---
 

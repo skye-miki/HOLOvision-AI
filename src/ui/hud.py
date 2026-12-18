@@ -13,6 +13,7 @@ class HUD:
         finger_states=None,
         hand_count=None,
         target_name=None,
+        scanner_status=None,
     ):
 
         overlay = frame.copy()
@@ -67,9 +68,16 @@ class HUD:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
 
         target_display = target_name if target_name else "NONE"
-        target_color = (0, 255, 0) if target_name else (200, 200, 200)
+        if scanner_status == "SCANNING":
+            target_color = (255, 255, 0)
+        elif scanner_status == "LOCKED":
+            target_color = (0, 255, 140)
+        elif target_name:
+            target_color = (0, 255, 0)
+        else:
+            target_color = (200, 200, 200)
         cv2.putText(frame, f"Target  : {target_display}", (22, 156),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, target_color, 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, target_color, 2)
 
         cv2.line(frame, (20, 168), (panel_x2 - 10, 168), (120, 120, 120), 1)
 

@@ -7,7 +7,8 @@ A real-time computer vision system combining **two-hand tracking**, **gesture re
 - Real-time 21-landmark hand detection & two-hand tracking (MediaPipe)
 - Handedness- and rotation-agnostic gesture recognition (`Open Palm`, `Fist`, `Point`, `Peace`, `Thumbs Up`)
 - Independent multi-hand pinch-to-grab virtual objects with boundary clamping
-- Real-time YOLOv8 object detection with finger-pointing target highlight
+- Real-time YOLOv8 object detection with holographic AI Scanner (lock-on reticle, floating object info card, and gesture-triggered cropped snapshots)
+- Interactive air UI: pinch- or hover-clickable floating buttons (`YOLO`, `HANDS`, `+ OBJECT`, `RESET`) and a live pinch-draggable YOLO confidence slider
 - Smoothed real-time FPS counter and unified semi-transparent HUD
 - Modular architecture (`Camera`, `HoloVisionEngine`, `FPSCounter`) with automated unit tests
 
@@ -36,8 +37,10 @@ HoloVision AI/
 │   │   ├── gesture_database.py
 │   │   └── gesture_detector.py
 │   ├── object_detection/
-│   │   └── object_detector.py # YOLOv8 detector wrapper
+│   │   ├── object_detector.py # YOLOv8 detector wrapper
+│   │   └── object_scanner.py  # Holographic scanner, lock-on info card & snapshots
 │   ├── ui/
+│   │   ├── controls.py        # Air buttons, confidence slider & floating toolbar
 │   │   ├── hud.py             # Unified Heads-Up Display
 │   │   └── virtual_objects.py # Draggable virtual objects & targeting
 │   └── utils/
@@ -70,7 +73,10 @@ python main.py
 
 - **Show 1 or 2 hands:** Tracks landmarks and updates the HUD gesture & finger states.
 - **Pinch (thumb + index) over a virtual circle:** Grab and drag it (each hand can grab its own object).
-- **Point index finger at a YOLO bounding box:** Highlights the target in green and shows it in the HUD.
+- **Point index finger at a YOLO object (hold ~0.75s) or show `Thumbs Up`:** Scans and locks onto the object with a holographic reticle and floating info card.
+- **Show `Peace` gesture (or press `c`):** Saves a clean cropped snapshot of the locked/targeted object to `screenshots/`.
+- **Hold `Fist` gesture (or press `x`):** Unlocks the current target.
+- **Top-right Floating Controls:** Hover (`~0.45s` dwell) or pinch over `YOLO: ON/OFF`, `HANDS: ON/OFF`, `+ OBJECT`, or `RESET`; pinch and slide `YOLO CONF` (`15%–90%`) to adjust detection confidence live.
 - **Press `q` or `Esc`** (or close the window): Exit cleanly.
 
 ## Running Tests
