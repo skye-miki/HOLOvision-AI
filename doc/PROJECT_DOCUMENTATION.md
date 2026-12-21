@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.16.1
+### Version: 0.17.0
 **Developer:** Akash.p(skye)
 
 ---
@@ -49,7 +49,7 @@ Create a futuristic AI operating system that combines:
 | MediaPipe | Hand Tracking |
 | NumPy | Mathematical Operations |
 | YOLO | Real-Time Object Detection |
-| OpenAI API | AI Features (Future) |
+| Gemini / OpenAI API | Multimodal AI Vision Assistant |
 
 ---
 
@@ -60,6 +60,8 @@ HoloVision AI/
 ├── main.py
 ├── requirements.txt
 ├── src/
+│   ├── ai/
+│   │   └── vision_assistant.py
 │   ├── core/
 │   │   ├── camera.py
 │   │   └── engine.py
@@ -692,6 +694,40 @@ Version: v0.16.0
 
 Next: Milestone 17 — Gesture Shortcuts / Face & Gaze Tracking / AI Vision Assistant
 
+---
+
+# ✅ Milestone 17 — Multimodal AI Vision Assistant
+
+## Goal
+Allow users to ask open-ended visual questions about anything in front of the camera and receive spoken answers plus a floating holographic Q&A card without dropping video FPS.
+
+## Features Added
+- `VisionAssistant` (`src/ai/vision_assistant.py`): non-blocking background multimodal vision worker supporting **Google Gemini Vision** (`GEMINI_API_KEY`), **OpenAI Vision** (`OPENAI_API_KEY`), and an automatic **Local YOLO fallback** when no key is configured
+- Built-in `.env` loader + `.env.example` template (with `.env` safely git-ignored)
+- Fast JPEG resizing/base64 encoding + context-aware prompts incorporating any scanner-locked object
+- New voice triggers (`"ask <question>"`, `"analyze scene"`, `"read this"`, `"close assistant"`) and `a` keyboard shortcut
+- Bottom-right holographic `AI VISION` Q&A card (`draw_ai_response_card`) with provider badge, spinning loader ring while analyzing, clean word-wrapped answers, countdown bar, and automatic spoken TTS readout
+
+## Files
+- Created: `src/ai/vision_assistant.py`, `.env.example`, `tests/test_vision_assistant.py`
+- Modified: `src/core/engine.py`, `src/ui/holo_effects.py`, `src/voice/command_parser.py`, `README.md`
+
+## Concepts Learned
+- Asynchronous REST Multimodal Vision Inference
+- Context-Aware Prompting from Live Detection State
+- Graceful Offline Fallbacks & Secret Isolation (`.env`)
+- Dynamic Word-Wrapped HUD Card Rendering
+
+## Result
+Phase 3 of the HoloVision AI roadmap is now 100% complete: users can ask open-ended questions about their live camera view by voice or hotkey and receive real-time spoken & visual holographic answers.
+
+## Status
+✅ Completed
+
+Version: v0.17.0
+
+Next: Milestone 18 — Gesture Shortcuts / Face & Eye-Gaze Tracking -> HoloVision v1.0
+
 # 📚 Engineering Concepts Learned
 
 ✔ Virtual Environments
@@ -747,12 +783,12 @@ Next: Milestone 17 — Gesture Shortcuts / Face & Gaze Tracking / AI Vision Assi
 
 ---
 
-## Phase 3 (In Progress)
+## Phase 3 (Completed)
 
 - [x] YOLO Object Detection
 - [x] AI Scanner
 - [x] Object Information
-- [ ] AI Assistant
+- [x] AI Assistant
 
 ---
 
@@ -777,10 +813,10 @@ Next: Milestone 17 — Gesture Shortcuts / Face & Gaze Tracking / AI Vision Assi
 # 📈 Current Progress
 
 ```
-█████████████████░░░ 85%
+██████████████████░░ 90%
 ```
 
-Version: **0.16.1**
+Version: **0.17.0**
 
 ---
 

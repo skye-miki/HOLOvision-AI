@@ -125,7 +125,7 @@ def draw_holo_ring(
     cv2.circle(frame, (cx, cy), max(2, r // 7), primary_color, cv2.FILLED, cv2.LINE_AA)
 
 
-def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.16.0", show_guide=True):
+def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.17.0", show_guide=True):
     """Draw subtle holographic visor framing, telemetry edge ticks, clock, and guide bar."""
     h, w = frame.shape[:2]
     margin = 4
@@ -187,10 +187,10 @@ def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.16.0", show_guide=T
     # Bottom-center easy-to-read Quick Guide Pill
     if show_guide:
         if w >= 900:
-            guide = "PINCH: Grab Orb | POINT: Scan | PEACE: Snap | FIST: Unlock | V: Voice | M: Mute | G: Guide | H: FX | Q: Quit"
-            scale = 0.41
+            guide = "PINCH: Orb | POINT: Scan | PEACE: Snap | A: AI Vision | V: Voice | M: Mute | ?: Help | G: Guide | Q: Quit"
+            scale = 0.40
         else:
-            guide = "PINCH: Grab | POINT: Scan | PEACE: Snap | V: Voice | G: Guide"
+            guide = "PINCH: Orb | POINT: Scan | A: AI | V: Voice | ?: Help"
             scale = 0.34
 
         (gw, gh), _ = cv2.getTextSize(guide, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -321,11 +321,11 @@ def draw_voice_help_overlay(frame):
             "SCANNER & SCENE",
             HOLO_GOLD,
             [
+                ('"ask <question>" / "analyze scene"', "Ask AI Vision about view"),
                 ('"find phone" / "lock bottle"', "Search & lock named object"),
-                ('"what is this" / "identify"', "Describe target or scene"),
                 ('"count objects" / "how many cups"', "Count visible detections"),
                 ('"take a photo" / "full screenshot"', "Save crop or full HUD view"),
-                ('"unlock"', "Clear current locked target"),
+                ('"read this" / "unlock"', "Read text or clear target"),
             ],
         ),
         (
@@ -395,3 +395,151 @@ def draw_voice_help_overlay(frame):
         1,
         cv2.LINE_AA,
     )
+
+
+def _wrap_text(text, max_chars=46, max_lines=4):
+    """Wrap text cleanly on word boundaries for compact holographic cards."""
+    words = str(text or "").split()
+    if not words:
+        return []
+
+    lines = []
+    current = words[0]
+    for word in words[1:]:
+        if len(current) + 1 + len(word) <= max_chars:
+            current = f"{current} {word}"
+        else:
+            lines.append(current)
+            current = word
+            if len(lines) >= max_lines:
+                break
+
+    if len(lines) < max_lines:
+        lines.append(current)
+    elif len(lines) == max_lines and words:
+        if not lines[-1].endswith("..."):
+            lines[-1] = lines[-1][: max(1, max_chars - 3)].rstrip() + "..."
+
+    return lines[:max_lines]
+
+
+def draw_ai_response_card(frame, ai_state, tick=0.0):
+    """Render a bottom-right holographic AI Vision Q&A response card."""
+    if not ai_state or not ai_state.get("visible"):
+        return
+
+    h, w = frame.shape[:2]
+    wide = w >= 900
+    card_w = min(430, w - 32) if wide else min(360, w - 24)
+    card_h = 152 if wide else 132
+
+    x2 = w - 16
+    x1 = max(16, x2 - card_w)
+    y2 = h - 42 if wide else h - 54
+    y1 = max(110, y2 - card_h)
+
+    busy = bool(ai_state.get("busy", False))
+    provider = str(ai_state.get("provider", "LOCAL")).upper()
+    question = str(ai_state.get("question", "")).strip()
+    answer = str(ai_state.get("answer", "")).strip()
+    ratio = float(ai_state.get("remaining_ratio", 1.0))
+
+    border_color = HOLO_GOLD if busy else HOLO_CYAN
+    accent_color = HOLO_GOLD if busy else HOLO_GREEN
+
+    draw_chamfered_panel(
+        frame,
+        (x1, y1, x2, y2),
+        fill_color=HOLO_GLASS,
+        border_color=border_color,
+        alpha=0.78,
+        cut=12,
+        border_thickness=2 if busy else 1,
+        accent_color=accent_color,
+    )
+
+    # Header with provider badge & animated status
+    header_text = f"AI VISION // {provider}"
+    cv2.putText(
+        frame,
+        header_text,
+        (x1 + 14, y1 + 22),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.46 if wide else 0.40,
+        border_color,
+        1,
+        cv2.LINE_AA,
+    )
+
+    status_tag = "ANALYZING..." if busy else "READY"
+    (sw, _), _ = cv2.getTextSize(status_tag, cv2.FONT_HERSHEY_SIMPLEX, 0.36, 1)
+    cv2.putText(
+        frame,
+        status_tag,
+        (x2 - sw - 14, y1 + 21),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.36,
+        HOLO_GOLD if busy else HOLO_GREEN,
+        1,
+        cv2.LINE_AA,
+    )
+    cv2.line(frame, (x1 + 12, y1 + 30), (x2 - 12, y1 + 30), HOLO_SOFT_CYAN, 1)
+
+    # Question line
+    max_q = 44 if wide else 36
+    q_display = f'Q: "{question[:max_q]}"' + ("..." if len(question) > max_q else "")
+    cv2.putText(
+        frame,
+        q_display,
+        (x1 + 14, y1 + 50),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.39 if wide else 0.34,
+        HOLO_CYAN,
+        1,
+        cv2.LINE_AA,
+    )
+
+    if busy:
+        # Spinning holographic loader ring in the middle of the card
+        draw_holo_ring(
+            frame,
+            center=(x1 + 34, y1 + 92),
+            radius=16,
+            tick=tick,
+            primary_color=HOLO_GOLD,
+            accent_color=HOLO_CYAN,
+            speed=130.0,
+        )
+        cv2.putText(
+            frame,
+            "Analyzing live camera frame...",
+            (x1 + 64, y1 + 96),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.42 if wide else 0.36,
+            HOLO_TEXT,
+            1,
+            cv2.LINE_AA,
+        )
+    else:
+        max_chars = 50 if wide else 42
+        max_lines = 4 if wide else 3
+        lines = _wrap_text(answer, max_chars=max_chars, max_lines=max_lines)
+        ay = y1 + 72
+        step = 19 if wide else 17
+        for line in lines:
+            cv2.putText(
+                frame,
+                line,
+                (x1 + 14, ay),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.40 if wide else 0.34,
+                HOLO_TEXT,
+                1,
+                cv2.LINE_AA,
+            )
+            ay += step
+
+        # Subtle countdown progress bar along bottom edge
+        bar_w = int((card_w - 28) * max(0.0, min(1.0, ratio)))
+        cv2.rectangle(frame, (x1 + 14, y2 - 8), (x2 - 14, y2 - 5), (48, 54, 64), -1)
+        cv2.rectangle(frame, (x1 + 14, y2 - 8), (x1 + 14 + bar_w, y2 - 5), HOLO_CYAN, -1)

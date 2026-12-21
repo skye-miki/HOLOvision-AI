@@ -130,6 +130,13 @@ def parse_voice_command(text):
     if not phrase:
         return None
 
+    # 0. Open-ended AI Vision Assistant questions: "ask <anything>"
+    ask_match = re.match(r"^(?:ask|ai|assistant)\s+(.+)", phrase)
+    if ask_match:
+        question = ask_match.group(1).strip()
+        if question:
+            return {"action": "ask_ai", "question": question, "transcript": phrase}
+
     # 1. Numeric confidence setting: e.g. "set confidence 70", "confidence 45 percent"
     conf_match = re.search(
         r"(?:confidence|sensitivity|threshold)\s*(?:to\s*)?(\d{1,3})\s*%?",
@@ -160,6 +167,10 @@ def parse_voice_command(text):
 
     # 4. Ordered keyword rules (more specific phrases first!)
     rules = [
+        # AI Vision Assistant quick commands
+        (("close assistant", "hide answer", "clear answer", "dismiss assistant", "close ai"), "dismiss_ai"),
+        (("read this", "read text", "read that", "what does this say", "what does that say"), "ask_ai_read"),
+        (("analyze scene", "analyze this", "analyse scene", "analyse this", "explain what you see", "ai scan", "describe scene"), "ask_ai_analyze"),
         # Full-screen HUD screenshot (must precede cropped snapshot)
         (
             (

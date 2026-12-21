@@ -4,11 +4,13 @@ import time
 
 import cv2
 
+from src.ai.vision_assistant import VisionAssistant
 from src.core.camera import Camera
 from src.gestures.gesture_detector import GestureDetector
 from src.object_detection.object_scanner import ObjectScanner
 from src.ui.controls import FloatingControlPanel
 from src.ui.holo_effects import (
+    draw_ai_response_card,
     draw_hand_cursors,
     draw_holo_frame_overlay,
     draw_voice_help_overlay,
@@ -70,6 +72,7 @@ class HoloVisionEngine:
         smoother=None,
         voice_controller=None,
         speaker=None,
+        vision_assistant=None,
         objects=None,
         yolo_interval=4,
         holo_fx=True,
@@ -97,6 +100,11 @@ class HoloVisionEngine:
             speaker
             if speaker is not None
             else VoiceSpeaker(enabled=self.enable_voice)
+        )
+        self.vision_assistant = (
+            vision_assistant
+            if vision_assistant is not None
+            else VisionAssistant()
         )
         self._custom_objects = objects is not None
         self.objects = objects if objects is not None else default_virtual_objects()
@@ -235,7 +243,39 @@ class HoloVisionEngine:
         action = cmd.get("action")
         reply = ""
 
-        if action == "full_screenshot":
+        if action in ("ask_ai", "ask_ai_analyze", "ask_ai_read"):
+            if action == "ask_ai":
+                question = cmd.get("question", "Describe what you see.")
+            elif action == "ask_ai_read":
+                question = "Read any text visible in the image clearly and concisely."
+            else:
+                focus = self.scanner.locked_detection or target
+                if focus is not None:
+                    question = f"Describe this {focus['name']} and any notable details."
+                else:
+                    question = "Briefly describe what you see in front of the camera."
+
+            if clean_frame is not None and self.vision_assistant is not None:
+                started = self.vision_assistant.ask(
+                    question=question,
+                    frame=clean_frame,
+                    locked_detection=self.scanner.locked_detection or target,
+                    detections=self.detections,
+                )
+                if started:
+                    reply = "Analyzing"
+                    self._show_toast("AI VISION: ANALYZING...")
+                else:
+                    reply = "Still analyzing the previous question"
+            else:
+                reply = "Camera frame not ready for analysis"
+
+        elif action == "dismiss_ai":
+            if self.vision_assistant is not None:
+                self.vision_assistant.dismiss()
+            reply = "Assistant closed"
+
+        elif action == "full_screenshot":
             self._pending_full_screenshot = True
             reply = "Full screenshot saved"
 
@@ -541,6 +581,14 @@ class HoloVisionEngine:
                 )
                 executed_voice.append({"command": cmd, "reply": reply})
 
+        # Drain completed AI Vision Assistant responses and speak answers aloud
+        ai_responses = []
+        if self.vision_assistant is not None:
+            for res in self.vision_assistant.poll_responses():
+                ai_responses.append(res)
+                if self.speaker is not None and res.get("answer"):
+                    self.speaker.speak(res["answer"])
+
         # Pause scanner gesture triggers while dragging a virtual orb or using floating UI
         any_grabbed = any(obj.grabbed for obj in self.objects)
         scanner_state = self.scanner.update(
@@ -589,6 +637,10 @@ class HoloVisionEngine:
         if self.holo_fx and all_hands and hands_pinch:
             draw_hand_cursors(frame, all_hands, hands_pinch, tick=tick)
 
+        ai_ui = self.vision_assistant.get_ui_state() if self.vision_assistant else None
+        if ai_ui and ai_ui["visible"]:
+            draw_ai_response_card(frame, ai_ui, tick=tick)
+
         help_visible = self.scanner._time() < self._help_until
         if help_visible:
             draw_voice_help_overlay(frame)
@@ -613,6 +665,8 @@ class HoloVisionEngine:
             "full_screenshot_path": full_screenshot_path,
             "voice": voice_ui,
             "executed_voice": executed_voice,
+            "ai": ai_ui,
+            "ai_responses": ai_responses,
             "should_quit": self._should_quit,
         }
         return frame, state
@@ -671,6 +725,21 @@ class HoloVisionEngine:
                     elif key in (ord("?"), ord("/")):
                         now = self.scanner._time()
                         self._help_until = 0.0 if now < self._help_until else now + 8.0
+                    elif key == ord("a") and self.vision_assistant is not None:
+                        focus = self.scanner.locked_detection or self._last_target
+                        prompt_q = (
+                            f"Describe this {focus['name']} and any notable details."
+                            if focus is not None
+                            else "Briefly describe what you see in front of the camera."
+                        )
+                        started = self.vision_assistant.ask(
+                            question=prompt_q,
+                            frame=self._last_clean_frame,
+                            locked_detection=focus,
+                            detections=self.detections,
+                        )
+                        if started:
+                            self._show_toast("AI VISION: ANALYZING...")
 
                     if (
                         cv2.getWindowProperty(
