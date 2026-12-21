@@ -167,7 +167,10 @@ def parse_voice_command(text):
 
     # 4. Ordered keyword rules (more specific phrases first!)
     rules = [
-        # AI Vision Assistant quick commands
+        # AI Vision Assistant & Gemini Live commands
+        (("live mode off", "stop live", "exit live", "end live", "disconnect live"), "live_off"),
+        (("live mode on", "start live", "gemini live", "live mode", "connect live"), "live_on"),
+        (("toggle live",), "toggle_live"),
         (("close assistant", "hide answer", "clear answer", "dismiss assistant", "close ai"), "dismiss_ai"),
         (("read this", "read text", "read that", "what does this say", "what does that say"), "ask_ai_read"),
         (("analyze scene", "analyze this", "analyse scene", "analyse this", "explain what you see", "ai scan", "describe scene"), "ask_ai_analyze"),

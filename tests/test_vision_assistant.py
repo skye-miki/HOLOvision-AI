@@ -1,11 +1,13 @@
 import math
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 
 import numpy as np
 
+from src.ai.gemini_live import GeminiLiveSession
 from src.ai.vision_assistant import VisionAssistant, load_env_file
 from src.core.engine import HoloVisionEngine, default_virtual_objects
 from src.ui.holo_effects import draw_ai_response_card
@@ -37,6 +39,23 @@ class FakeResponse:
 
     def json(self):
         return self._payload
+
+
+class FakeInteractionsAPI:
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        idx = len(self.calls)
+        text = self.replies[min(idx - 1, len(self.replies) - 1)]
+        return SimpleNamespace(id=f"inter_{idx}", output_text=text)
+
+
+class FakeGeminiClient:
+    def __init__(self, replies):
+        self.interactions = FakeInteractionsAPI(replies)
 
 
 class FakeHandDetector:
@@ -71,45 +90,72 @@ class TestVisionAssistant(unittest.TestCase):
             self.assertEqual(parsed["GEMINI_API_KEY"], "gem-123")
             self.assertEqual(parsed["OPENAI_API_KEY"], "oa-456")
 
-            va_gem = VisionAssistant(gemini_api_key="gem-123", openai_api_key="oa-456")
+            va_gem = VisionAssistant(
+                gemini_api_key="gem-123",
+                openai_api_key="oa-456",
+                env_path=Path(tmp) / "missing.env",
+            )
             self.assertEqual(va_gem.provider_name, "GEMINI")
+            self.assertEqual(va_gem.gemini_model, "gemini-4-hydrogen")
 
-            va_oa = VisionAssistant(gemini_api_key="", openai_api_key="oa-456")
+            # Deprecated 2.5 model auto-upgrades to gemini-4-hydrogen
+            va_legacy = VisionAssistant(
+                gemini_api_key="gem-123",
+                gemini_model="gemini-2.5-flash",
+                env_path=Path(tmp) / "missing.env",
+            )
+            self.assertEqual(va_legacy.gemini_model, "gemini-4-hydrogen")
+
+            va_oa = VisionAssistant(
+                gemini_api_key="",
+                openai_api_key="oa-456",
+                env_path=Path(tmp) / "missing.env",
+            )
             self.assertEqual(va_oa.provider_name, "OPENAI")
 
-            va_local = VisionAssistant(gemini_api_key="", openai_api_key="")
+            va_local = VisionAssistant(
+                gemini_api_key="",
+                openai_api_key="",
+                env_path=Path(tmp) / "missing.env",
+            )
             self.assertEqual(va_local.provider_name, "LOCAL")
 
-    def test_gemini_request_and_parsing(self):
-        captured = {}
-
-        def fake_post(url, headers=None, json=None, timeout=None):
-            captured["url"] = url
-            captured["headers"] = headers
-            captured["json"] = json
-            return FakeResponse(
-                {
-                    "candidates": [
-                        {"content": {"parts": [{"text": "That is a blue stainless steel bottle."}]}}
-                    ]
-                }
-            )
+    def test_gemini_interactions_sdk_and_multiturn_chain(self):
+        fake_client = FakeGeminiClient(
+            [
+                "That is a blue stainless steel bottle.",
+                "Yes, it looks about 750ml in size.",
+            ]
+        )
 
         va = VisionAssistant(
             gemini_api_key="test-gem-key",
             openai_api_key="",
-            gemini_model="gemini-2.5-flash",
-            request_func=fake_post,
+            gemini_client=fake_client,
         )
         frame = np.full((480, 640, 3), 80, dtype=np.uint8)
-        res = va.ask_sync("What color is this bottle?", frame)
 
-        self.assertEqual(res["provider"], "GEMINI")
-        self.assertIn("gemini-2.5-flash:generateContent", captured["url"])
-        self.assertEqual(captured["headers"]["x-goog-api-key"], "test-gem-key")
-        self.assertEqual(res["answer"], "That is a blue stainless steel bottle.")
+        res1 = va.ask_sync("What color is this bottle?", frame)
+        self.assertEqual(res1["provider"], "GEMINI")
+        self.assertEqual(res1["answer"], "That is a blue stainless steel bottle.")
+        call1 = fake_client.interactions.calls[0]
+        self.assertEqual(call1["model"], "gemini-4-hydrogen")
+        self.assertEqual(call1["input"][0]["type"], "text")
+        self.assertEqual(call1["input"][1]["type"], "image")
+        self.assertEqual(call1["input"][1]["mime_type"], "image/jpeg")
+        self.assertNotIn("previous_interaction_id", call1)
 
-    def test_openai_request_and_parsing(self):
+        # Second turn automatically chains previous_interaction_id
+        res2 = va.ask_sync("How big is it?", frame)
+        self.assertEqual(res2["answer"], "Yes, it looks about 750ml in size.")
+        call2 = fake_client.interactions.calls[1]
+        self.assertEqual(call2["previous_interaction_id"], "inter_1")
+
+        # Reset clears chain
+        va.reset_conversation()
+        self.assertIsNone(va._last_interaction_id)
+
+    def test_openai_fallback_request_and_parsing(self):
         captured = {}
 
         def fake_post(url, headers=None, json=None, timeout=None):
@@ -137,7 +183,7 @@ class TestVisionAssistant(unittest.TestCase):
         self.assertEqual(captured["headers"]["Authorization"], "Bearer test-oa-key")
         self.assertEqual(res["answer"], "There is a laptop and a coffee mug on the desk.")
 
-    def test_local_fallback_and_network_error_handling(self):
+    def test_local_fallback_and_sdk_error_handling(self):
         va_local = VisionAssistant(gemini_api_key="", openai_api_key="")
         frame = np.zeros((480, 640, 3), dtype=np.uint8)
         locked = {"name": "bottle", "confidence": 0.92, "box": (100, 100, 200, 260)}
@@ -147,10 +193,13 @@ class TestVisionAssistant(unittest.TestCase):
         self.assertIn("bottle", res_locked["answer"].lower())
         self.assertIn(".env", res_locked["answer"])
 
-        def broken_post(*args, **kwargs):
-            raise ConnectionError("offline")
+        class BrokenClient:
+            class interactions:
+                @staticmethod
+                def create(**kwargs):
+                    raise ConnectionError("offline")
 
-        va_err = VisionAssistant(gemini_api_key="k", openai_api_key="", request_func=broken_post)
+        va_err = VisionAssistant(gemini_api_key="k", openai_api_key="", gemini_client=BrokenClient())
         res_err = va_err.ask_sync("Describe", frame)
         self.assertIn("ConnectionError", res_err["answer"])
 
@@ -160,26 +209,25 @@ class TestVisionAssistant(unittest.TestCase):
         vc = VoiceController(time_func=clock)
         speaker = VoiceSpeaker(enabled=True, say_func=spoken.append)
 
-        def fake_post(*args, **kwargs):
-            return FakeResponse(
-                {"candidates": [{"content": {"parts": [{"text": "It is a matte black wireless mouse."}]}}]}
-            )
-
+        fake_client = FakeGeminiClient(["It is a matte black wireless mouse."])
         va = VisionAssistant(
             gemini_api_key="gem-key",
             openai_api_key="",
             card_duration=8.0,
-            request_func=fake_post,
+            gemini_client=fake_client,
             time_func=clock,
         )
 
-        # Verify parser for AI commands
+        # Verify parser for AI & Live commands
         c_ask = parse_voice_command("Hey HoloVision ask what kind of mouse is this")
         self.assertEqual(c_ask["action"], "ask_ai")
         self.assertEqual(c_ask["question"], "what kind of mouse is this")
         self.assertEqual(parse_voice_command("analyze scene")["action"], "ask_ai_analyze")
         self.assertEqual(parse_voice_command("read this")["action"], "ask_ai_read")
         self.assertEqual(parse_voice_command("close assistant")["action"], "dismiss_ai")
+        self.assertEqual(parse_voice_command("live mode on")["action"], "live_on")
+        self.assertEqual(parse_voice_command("stop live")["action"], "live_off")
+        self.assertEqual(parse_voice_command("toggle live")["action"], "toggle_live")
 
         engine = HoloVisionEngine(
             hand_detector=FakeHandDetector(),
@@ -189,6 +237,7 @@ class TestVisionAssistant(unittest.TestCase):
             voice_controller=vc,
             speaker=speaker,
             vision_assistant=va,
+            gemini_live=GeminiLiveSession(api_key="", enable_audio_io=False),
             fps_counter=FPSCounter(time_func=clock),
             objects=default_virtual_objects(),
             yolo_interval=1,
@@ -198,7 +247,6 @@ class TestVisionAssistant(unittest.TestCase):
         clock.advance(0.1)
         engine.process_frame(np.full((480, 640, 3), 60, dtype=np.uint8))
 
-        # Wait briefly for fast mocked background thread to enqueue result
         deadline = time.perf_counter() + 2.0
         while va.is_busy and time.perf_counter() < deadline:
             time.sleep(0.01)
@@ -218,18 +266,85 @@ class TestVisionAssistant(unittest.TestCase):
         _, state_dismissed = engine.process_frame(np.zeros((480, 640, 3), dtype=np.uint8))
         self.assertFalse(state_dismissed["ai"]["visible"])
 
-    def test_ai_card_renders_analyzing_and_ready_states(self):
-        for busy in (True, False):
+
+class TestGeminiLiveSession(unittest.TestCase):
+    def test_live_config_builds_with_real_google_genai_types(self):
+        from google.genai import types
+
+        live = GeminiLiveSession(api_key="test-key", voice_name="Kore", enable_audio_io=False)
+        self.assertEqual(live.model, "gemini-4-live")
+        self.assertTrue(live.is_configured)
+
+        cfg = live._build_live_config(types)
+        self.assertEqual(cfg.response_modalities, [types.Modality.AUDIO])
+        self.assertIsNotNone(cfg.input_audio_transcription)
+        self.assertIsNotNone(cfg.output_audio_transcription)
+        self.assertEqual(cfg.speech_config.voice_config.prebuilt_voice_config.voice_name, "Kore")
+
+    def test_playback_buffer_server_events_interrupt_and_go_away(self):
+        live = GeminiLiveSession(api_key="test-key", enable_audio_io=False)
+
+        # Server event containing both audio bytes and transcriptions
+        event = SimpleNamespace(
+            go_away=None,
+            server_content=SimpleNamespace(
+                interrupted=False,
+                turn_complete=False,
+                model_turn=SimpleNamespace(
+                    parts=[SimpleNamespace(inline_data=SimpleNamespace(data=b"\x01\x02\x03\x04"))]
+                ),
+                input_transcription=SimpleNamespace(text="What is this?"),
+                output_transcription=SimpleNamespace(text="It looks like a keyboard."),
+            ),
+        )
+        self.assertIsNone(live._handle_server_message(event))
+        self.assertEqual(live.user_transcript, "What is this?")
+        self.assertEqual(live.model_transcript, "It looks like a keyboard.")
+        self.assertEqual(live._read_playback_bytes(6), b"\x01\x02\x03\x04\x00\x00")
+
+        # Interruption clears pending audio immediately
+        live._enqueue_playback_audio(b"\x09\x09\x09\x09")
+        interrupt_event = SimpleNamespace(
+            go_away=None,
+            server_content=SimpleNamespace(
+                interrupted=True,
+                turn_complete=False,
+                model_turn=None,
+                input_transcription=None,
+                output_transcription=None,
+            ),
+        )
+        live._handle_server_message(interrupt_event)
+        self.assertEqual(live._read_playback_bytes(4), b"\x00\x00\x00\x00")
+
+        # GoAway triggers graceful reconnect signal
+        go_away_event = SimpleNamespace(go_away=SimpleNamespace(time_left="30s"), server_content=None)
+        self.assertEqual(live._handle_server_message(go_away_event), "go_away")
+        self.assertEqual(live.status, "RECONNECTING")
+
+    def test_live_start_without_key_fails_gracefully_and_jpeg_encodes(self):
+        live = GeminiLiveSession(api_key="", enable_audio_io=False)
+        self.assertFalse(live.is_configured)
+        self.assertFalse(live.start())
+        self.assertEqual(live.status, "NO KEY")
+
+        jpeg = GeminiLiveSession.encode_live_frame_jpeg(np.full((720, 1280, 3), 100, dtype=np.uint8))
+        self.assertIsNotNone(jpeg)
+        self.assertTrue(jpeg.startswith(b"\xff\xd8"))
+
+    def test_ai_card_renders_live_and_analyzing_states(self):
+        for status, busy in (("LIVE", False), ("CONNECTING", True), ("READY", False)):
             frame = np.zeros((720, 1280, 3), dtype=np.uint8)
             draw_ai_response_card(
                 frame,
                 {
                     "visible": True,
                     "busy": busy,
-                    "provider": "GEMINI",
-                    "question": "What is on my desk right now?",
-                    "answer": "You have a stainless steel water bottle, a silver laptop, and a ceramic coffee mug.",
-                    "remaining_ratio": 0.75,
+                    "status": status,
+                    "provider": "GEMINI 4 LIVE",
+                    "question": "What am I holding right now?",
+                    "answer": "You are holding a metallic water bottle near your laptop.",
+                    "remaining_ratio": 1.0,
                 },
                 tick=1.5,
             )

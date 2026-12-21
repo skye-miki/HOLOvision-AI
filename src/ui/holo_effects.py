@@ -125,7 +125,7 @@ def draw_holo_ring(
     cv2.circle(frame, (cx, cy), max(2, r // 7), primary_color, cv2.FILLED, cv2.LINE_AA)
 
 
-def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.17.0", show_guide=True):
+def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.18.0", show_guide=True):
     """Draw subtle holographic visor framing, telemetry edge ticks, clock, and guide bar."""
     h, w = frame.shape[:2]
     margin = 4
@@ -187,10 +187,10 @@ def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.17.0", show_guide=T
     # Bottom-center easy-to-read Quick Guide Pill
     if show_guide:
         if w >= 900:
-            guide = "PINCH: Orb | POINT: Scan | PEACE: Snap | A: AI Vision | V: Voice | M: Mute | ?: Help | G: Guide | Q: Quit"
+            guide = "PINCH: Orb | POINT: Scan | PEACE: Snap | A: AI Vision | L: Gemini Live | V: Voice | ?: Help | Q: Quit"
             scale = 0.40
         else:
-            guide = "PINCH: Orb | POINT: Scan | A: AI | V: Voice | ?: Help"
+            guide = "PINCH: Orb | POINT: Scan | A: AI | L: Live | V: Voice"
             scale = 0.34
 
         (gw, gh), _ = cv2.getTextSize(guide, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -321,11 +321,11 @@ def draw_voice_help_overlay(frame):
             "SCANNER & SCENE",
             HOLO_GOLD,
             [
-                ('"ask <question>" / "analyze scene"', "Ask AI Vision about view"),
+                ('"ask <question>" / "analyze scene"', "Ask Gemini 4 Vision Q&A"),
+                ('"live mode on" / press L', "Start Gemini 4 Live stream"),
                 ('"find phone" / "lock bottle"', "Search & lock named object"),
                 ('"count objects" / "how many cups"', "Count visible detections"),
                 ('"take a photo" / "full screenshot"', "Save crop or full HUD view"),
-                ('"read this" / "unlock"', "Read text or clear target"),
             ],
         ),
         (
@@ -471,7 +471,14 @@ def draw_ai_response_card(frame, ai_state, tick=0.0):
         cv2.LINE_AA,
     )
 
-    status_tag = "ANALYZING..." if busy else "READY"
+    status_tag = str(ai_state.get("status", "ANALYZING..." if busy else "READY")).upper()
+    if status_tag == "ANALYZING":
+        status_tag = "ANALYZING..."
+    status_color = (
+        HOLO_GOLD
+        if busy or status_tag == "ERROR"
+        else HOLO_GREEN
+    )
     (sw, _), _ = cv2.getTextSize(status_tag, cv2.FONT_HERSHEY_SIMPLEX, 0.36, 1)
     cv2.putText(
         frame,
@@ -479,7 +486,7 @@ def draw_ai_response_card(frame, ai_state, tick=0.0):
         (x2 - sw - 14, y1 + 21),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.36,
-        HOLO_GOLD if busy else HOLO_GREEN,
+        status_color,
         1,
         cv2.LINE_AA,
     )

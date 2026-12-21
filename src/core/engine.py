@@ -4,6 +4,7 @@ import time
 
 import cv2
 
+from src.ai.gemini_live import GeminiLiveSession
 from src.ai.vision_assistant import VisionAssistant
 from src.core.camera import Camera
 from src.gestures.gesture_detector import GestureDetector
@@ -73,6 +74,7 @@ class HoloVisionEngine:
         voice_controller=None,
         speaker=None,
         vision_assistant=None,
+        gemini_live=None,
         objects=None,
         yolo_interval=4,
         holo_fx=True,
@@ -106,6 +108,12 @@ class HoloVisionEngine:
             if vision_assistant is not None
             else VisionAssistant()
         )
+        self.gemini_live = (
+            gemini_live
+            if gemini_live is not None
+            else GeminiLiveSession()
+        )
+        self._voice_was_active_before_live = False
         self._custom_objects = objects is not None
         self.objects = objects if objects is not None else default_virtual_objects()
         self.yolo_interval = max(1, int(yolo_interval))
@@ -235,6 +243,50 @@ class HoloVisionEngine:
         self._show_toast(f"SCREEN SAVED: {filename}", duration=2.2)
         return out_path
 
+    def start_gemini_live(self):
+        """Start Gemini 4 Live audio+video streaming, cleanly handing off the mic."""
+        if self.gemini_live is None:
+            return False
+        if self.gemini_live.is_active:
+            return True
+        if not self.gemini_live.is_configured:
+            self._show_toast("ADD GEMINI_API_KEY IN .env FOR LIVE MODE", duration=3.0)
+            if self.speaker is not None:
+                self.speaker.speak("Please add your Gemini API key in dot env to enable Live mode.")
+            return False
+
+        # Hand off mic cleanly from local VoiceController to Gemini Live
+        if self.voice_controller is not None and self.voice_controller.available:
+            self._voice_was_active_before_live = self.voice_controller.enabled
+            self.voice_controller.stop()
+        else:
+            self._voice_was_active_before_live = False
+
+        started = self.gemini_live.start()
+        if started:
+            self._show_toast("GEMINI 4 LIVE: CONNECTING...", duration=2.5)
+        return started
+
+    def stop_gemini_live(self):
+        """Stop Gemini 4 Live and restore local VoiceController if previously active."""
+        if self.gemini_live is not None:
+            self.gemini_live.stop()
+        if (
+            self._voice_was_active_before_live
+            and self.enable_voice
+            and self.voice_controller is not None
+        ):
+            self.voice_controller.set_enabled(True)
+            self.voice_controller.start()
+            self._voice_was_active_before_live = False
+        self._show_toast("GEMINI 4 LIVE: STOPPED", duration=2.0)
+
+    def toggle_gemini_live(self):
+        if self.gemini_live is not None and self.gemini_live.is_active:
+            self.stop_gemini_live()
+            return False
+        return self.start_gemini_live()
+
     def execute_voice_command(self, cmd, clean_frame=None, target=None, hand_count=0, fps=0.0):
         """Execute a parsed voice command dict and trigger spoken/visual feedback."""
         if not cmd:
@@ -243,7 +295,23 @@ class HoloVisionEngine:
         action = cmd.get("action")
         reply = ""
 
-        if action in ("ask_ai", "ask_ai_analyze", "ask_ai_read"):
+        if action == "live_on":
+            if self.start_gemini_live():
+                return "Starting Gemini Live mode"
+            return "Gemini API key required for Live mode"
+
+        elif action == "live_off":
+            self.stop_gemini_live()
+            reply = "Gemini Live stopped"
+
+        elif action == "toggle_live":
+            active = self.toggle_gemini_live()
+            if not active:
+                reply = "Gemini Live stopped"
+            else:
+                return "Starting Gemini Live mode"
+
+        elif action in ("ask_ai", "ask_ai_analyze", "ask_ai_read"):
             if action == "ask_ai":
                 question = cmd.get("question", "Describe what you see.")
             elif action == "ask_ai_read":
@@ -581,6 +649,10 @@ class HoloVisionEngine:
                 )
                 executed_voice.append({"command": cmd, "reply": reply})
 
+        # Stream clean webcam frames (~1 FPS internally) to Gemini 4 Live when active
+        if self.gemini_live is not None and self.gemini_live.is_active:
+            self.gemini_live.push_frame(clean_frame)
+
         # Drain completed AI Vision Assistant responses and speak answers aloud
         ai_responses = []
         if self.vision_assistant is not None:
@@ -616,7 +688,21 @@ class HoloVisionEngine:
         if self.holo_fx:
             draw_holo_frame_overlay(frame, tick=tick, show_guide=self.show_guide)
 
-        voice_ui = self.voice_controller.get_ui_state() if self.voice_controller else None
+        live_ui = self.gemini_live.get_ui_state() if self.gemini_live else None
+        if live_ui and live_ui["visible"]:
+            voice_ui = {
+                "enabled": True,
+                "available": True,
+                "status": live_ui["status"],
+                "mic_level": live_ui.get("mic_level", 0.0),
+                "transcript": (
+                    self.gemini_live.user_transcript
+                    if self.gemini_live and self.gemini_live.user_transcript
+                    else "Gemini 4 Live | L: Stop"
+                ),
+            }
+        else:
+            voice_ui = self.voice_controller.get_ui_state() if self.voice_controller else None
 
         self.hud.draw(
             frame=frame,
@@ -637,7 +723,11 @@ class HoloVisionEngine:
         if self.holo_fx and all_hands and hands_pinch:
             draw_hand_cursors(frame, all_hands, hands_pinch, tick=tick)
 
-        ai_ui = self.vision_assistant.get_ui_state() if self.vision_assistant else None
+        ai_ui = (
+            live_ui
+            if (live_ui and live_ui["visible"])
+            else (self.vision_assistant.get_ui_state() if self.vision_assistant else None)
+        )
         if ai_ui and ai_ui["visible"]:
             draw_ai_response_card(frame, ai_ui, tick=tick)
 
@@ -725,6 +815,8 @@ class HoloVisionEngine:
                     elif key in (ord("?"), ord("/")):
                         now = self.scanner._time()
                         self._help_until = 0.0 if now < self._help_until else now + 8.0
+                    elif key == ord("l"):
+                        self.toggle_gemini_live()
                     elif key == ord("a") and self.vision_assistant is not None:
                         focus = self.scanner.locked_detection or self._last_target
                         prompt_q = (
@@ -752,6 +844,8 @@ class HoloVisionEngine:
         except RuntimeError as err:
             print(f"Error: {err}")
         finally:
+            if self.gemini_live is not None:
+                self.gemini_live.stop()
             if self.voice_controller is not None:
                 self.voice_controller.stop()
             if self.speaker is not None:

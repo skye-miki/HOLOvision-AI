@@ -33,9 +33,13 @@ def load_env_file(env_path=".env"):
 
 
 class VisionAssistant:
-    """Non-blocking multimodal AI Vision Assistant supporting Gemini, OpenAI,
-    and an automatic local YOLO fallback when no API key is configured.
+    """Non-blocking multimodal AI Vision Assistant using the official google-genai
+    Interactions API (gemini-4-hydrogen), OpenAI Vision fallback, and Local YOLO
+    fallback when no API key is configured.
     """
+
+    DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen"
+    DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
     def __init__(
         self,
@@ -46,6 +50,7 @@ class VisionAssistant:
         env_path=".env",
         timeout=15.0,
         card_duration=10.0,
+        gemini_client=None,
         request_func=None,
         time_func=None,
     ):
@@ -60,16 +65,21 @@ class VisionAssistant:
         self.openai_api_key = (
             openai_api_key if openai_api_key is not None else _get("OPENAI_API_KEY")
         ).strip()
-        self.gemini_model = gemini_model or _get("GEMINI_MODEL", "gemini-2.5-flash")
-        self.openai_model = openai_model or _get("OPENAI_MODEL", "gpt-4o-mini")
+        raw_gemini_model = gemini_model or _get("GEMINI_MODEL", self.DEFAULT_GEMINI_MODEL)
+        if str(raw_gemini_model).startswith(("gemini-2.5-", "gemini-2.0-", "gemini-1.5-")):
+            raw_gemini_model = self.DEFAULT_GEMINI_MODEL
+        self.gemini_model = raw_gemini_model
+        self.openai_model = openai_model or _get("OPENAI_MODEL", self.DEFAULT_OPENAI_MODEL)
         self.timeout = float(timeout)
         self.card_duration = float(card_duration)
+        self._gemini_client = gemini_client
         self._request_func = request_func or requests.post
         self._time = time_func or time.perf_counter
 
         self._response_queue = queue.Queue()
         self._lock = threading.Lock()
         self._busy = False
+        self._last_interaction_id = None
 
         self.status = "IDLE"
         self.active_question = ""
@@ -80,7 +90,7 @@ class VisionAssistant:
 
     @property
     def provider_name(self):
-        if self.gemini_api_key:
+        if self._gemini_client is not None or self.gemini_api_key:
             return "GEMINI"
         if self.openai_api_key:
             return "OPENAI"
@@ -90,6 +100,17 @@ class VisionAssistant:
     def is_busy(self):
         with self._lock:
             return self._busy
+
+    def reset_conversation(self):
+        """Clear server-side Interactions API conversation chain."""
+        self._last_interaction_id = None
+
+    def _get_gemini_client(self):
+        if self._gemini_client is None:
+            from google import genai
+
+            self._gemini_client = genai.Client(api_key=self.gemini_api_key)
+        return self._gemini_client
 
     @staticmethod
     def encode_frame_jpeg_b64(frame, max_width=768, quality=80):
@@ -125,38 +146,28 @@ class VisionAssistant:
         )
 
     def _query_gemini(self, prompt, image_b64):
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.gemini_model}:generateContent"
-        )
-        headers = {
-            "Content-Type": "application/json",
-            "x-goog-api-key": self.gemini_api_key,
-        }
-        payload = {
-            "contents": [
+        """Call Gemini via the official google-genai Interactions API."""
+        client = self._get_gemini_client()
+        kwargs = {
+            "model": self.gemini_model,
+            "input": [
+                {"type": "text", "text": prompt},
                 {
-                    "parts": [
-                        {"text": prompt},
-                        {
-                            "inline_data": {
-                                "mime_type": "image/jpeg",
-                                "data": image_b64,
-                            }
-                        },
-                    ]
-                }
+                    "type": "image",
+                    "data": image_b64,
+                    "mime_type": "image/jpeg",
+                },
             ],
-            "generationConfig": {"maxOutputTokens": 120, "temperature": 0.3},
         }
-        resp = self._request_func(url, headers=headers, json=payload, timeout=self.timeout)
-        resp.raise_for_status()
-        data = resp.json()
-        candidates = data.get("candidates") or []
-        if not candidates:
-            return "I could not generate a visual answer right now."
-        parts = candidates[0].get("content", {}).get("parts") or []
-        text = " ".join(p.get("text", "").strip() for p in parts if p.get("text")).strip()
+        if self._last_interaction_id:
+            kwargs["previous_interaction_id"] = self._last_interaction_id
+
+        interaction = client.interactions.create(**kwargs)
+        interaction_id = getattr(interaction, "id", None)
+        if interaction_id:
+            self._last_interaction_id = interaction_id
+
+        text = (getattr(interaction, "output_text", None) or "").strip()
         return text or "I could not generate a visual answer right now."
 
     def _query_openai(self, prompt, image_b64):
@@ -196,11 +207,10 @@ class VisionAssistant:
             name = locked_detection["name"]
             pct = int(round(locked_detection["confidence"] * 100))
             x1, y1, x2, y2 = locked_detection["box"]
-            summary = (
+            return (
                 f"Local vision sees a locked {name} ({pct}% conf, {x2 - x1}x{y2 - y1}px). "
                 "Add GEMINI_API_KEY or OPENAI_API_KEY in .env for full AI Q&A."
             )
-            return summary
 
         if detections:
             counts = Counter(d["name"] for d in detections)

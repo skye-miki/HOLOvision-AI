@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.17.0
+### Version: 0.18.0
 **Developer:** Akash.p(skye)
 
 ---
@@ -49,7 +49,7 @@ Create a futuristic AI operating system that combines:
 | MediaPipe | Hand Tracking |
 | NumPy | Mathematical Operations |
 | YOLO | Real-Time Object Detection |
-| Gemini / OpenAI API | Multimodal AI Vision Assistant |
+| `google-genai` SDK | Gemini 4 Interactions (`gemini-4-hydrogen`) & Live API (`gemini-4-live`) |
 
 ---
 
@@ -61,6 +61,7 @@ HoloVision AI/
 ├── requirements.txt
 ├── src/
 │   ├── ai/
+│   │   ├── gemini_live.py
 │   │   └── vision_assistant.py
 │   ├── core/
 │   │   ├── camera.py
@@ -728,6 +729,43 @@ Version: v0.17.0
 
 Next: Milestone 18 — Gesture Shortcuts / Face & Eye-Gaze Tracking -> HoloVision v1.0
 
+---
+
+# ✅ Milestone 18 — Official `google-genai` SDK & Gemini 4 Live Streaming
+
+## Goal
+Upgrade AI Vision Q&A to the official `google-genai` Interactions API (`gemini-4-hydrogen`) and add real-time bidirectional **Gemini 4 Live** (`gemini-4-live`) voice + webcam video streaming.
+
+## Features Added
+- Upgraded `VisionAssistant` (`src/ai/vision_assistant.py`) to use `from google import genai` and `client.interactions.create(model="gemini-4-hydrogen", ...)` with automatic server-side multi-turn memory via `previous_interaction_id`
+- Built `GeminiLiveSession` (`src/ai/gemini_live.py`) using `genai.Client(http_options={"api_version": "v1beta"})` and `client.aio.live.connect(model="gemini-4-live", ...)` in a dedicated background `asyncio` thread:
+  - Streams 16kHz 16-bit LE mono PCM microphone audio via `send_realtime_input(audio=...)`
+  - Streams live webcam JPEG frames (~1 FPS) via `send_realtime_input(video=...)`
+  - Plays 24kHz native Gemini audio output via `sounddevice.OutputStream` with instant buffer flush on `interrupted=True`
+  - Displays live input/output transcriptions on the holographic HUD card and handles `GoAway` signals cleanly
+- Seamless microphone handoff between local `VoiceController` and `GeminiLiveSession` via `l` hotkey or `"live mode on/off"` voice commands
+- Updated `.env.example` (`GEMINI_MODEL=gemini-4-hydrogen`, `GEMINI_LIVE_MODEL=gemini-4-live`, optional `GEMINI_LIVE_VOICE`) and synced `requirements.txt` with `google-genai`
+
+## Files
+- Created: `src/ai/gemini_live.py`
+- Modified: `src/ai/vision_assistant.py`, `src/core/engine.py`, `src/ui/holo_effects.py`, `src/voice/command_parser.py`, `tests/test_vision_assistant.py`, `.env.example`, `requirements.txt`, `README.md`
+
+## Concepts Learned
+- Official `google-genai` Interactions API & Stateful Multi-Turn IDs
+- Bidirectional Asyncio WebSocket Audio/Video Streaming (`v1beta` Live API)
+- Full-Duplex PCM Audio I/O & Interruption Handling (Barge-In)
+- Clean Resource Handoff Between Concurrent Audio Pipelines
+
+## Result
+HoloVision AI now supports both stateful Gemini 4 multimodal Q&A (`gemini-4-hydrogen`) and full-duplex real-time Gemini 4 Live voice + camera streaming (`gemini-4-live`).
+
+## Status
+✅ Completed
+
+Version: v0.18.0
+
+Next: Milestone 19 — Gesture Shortcuts / Face & Gaze Tracking -> HoloVision v1.0
+
 # 📚 Engineering Concepts Learned
 
 ✔ Virtual Environments
@@ -813,10 +851,10 @@ Next: Milestone 18 — Gesture Shortcuts / Face & Eye-Gaze Tracking -> HoloVisio
 # 📈 Current Progress
 
 ```
-██████████████████░░ 90%
+███████████████████░ 95%
 ```
 
-Version: **0.17.0**
+Version: **0.18.0**
 
 ---
 
