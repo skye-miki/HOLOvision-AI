@@ -2,12 +2,23 @@ import time
 
 import cv2
 
+from src.ui.holo_effects import (
+    HOLO_CYAN,
+    HOLO_GLASS,
+    HOLO_GOLD,
+    HOLO_GREEN,
+    HOLO_MUTED,
+    HOLO_SOFT_CYAN,
+    HOLO_TEXT,
+    draw_chamfered_panel,
+)
+
 PINCH_CLICK_THRESHOLD = 40
 PINCH_RELEASE_THRESHOLD = 50
 
 
 class VirtualButton:
-    """Air-interactive button supporting instant pinch-click and hands-free hover-dwell."""
+    """Air-interactive holographic glass button supporting pinch-click and hover-dwell."""
 
     def __init__(
         self,
@@ -105,36 +116,46 @@ class VirtualButton:
         flashing = now < self._flash_until
 
         if flashing:
-            fill_color = (40, 120, 65)
-            border_color = (0, 255, 140)
+            fill_color = (45, 115, 65)
+            border_color = HOLO_GREEN
             text_color = (255, 255, 255)
+            accent = HOLO_GREEN
         elif self.is_toggle:
             if self.active:
-                fill_color = (30, 65, 55)
-                border_color = (0, 230, 140) if not self.hovered else (0, 255, 200)
-                text_color = (230, 255, 240)
+                fill_color = (34, 52, 32)
+                border_color = HOLO_GREEN if self.hovered else HOLO_CYAN
+                text_color = HOLO_TEXT
+                accent = HOLO_GREEN
             else:
-                fill_color = (45, 35, 40)
-                border_color = (110, 110, 150) if not self.hovered else (0, 220, 255)
-                text_color = (190, 190, 205)
+                fill_color = (34, 24, 28)
+                border_color = HOLO_CYAN if self.hovered else (95, 105, 130)
+                text_color = HOLO_MUTED
+                accent = None
         else:
-            fill_color = (35, 50, 65) if not self.hovered else (45, 75, 95)
-            border_color = (200, 225, 240) if not self.hovered else (255, 255, 0)
-            text_color = (240, 248, 255)
+            fill_color = (42, 32, 20) if self.hovered else HOLO_GLASS
+            border_color = HOLO_GOLD if self.hovered else HOLO_SOFT_CYAN
+            text_color = HOLO_TEXT
+            accent = HOLO_GOLD if self.hovered else None
 
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (x1, y1), (x2, y2), fill_color, -1)
-        cv2.addWeighted(overlay, 0.65, frame, 0.35, 0, frame)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), border_color, 2 if self.hovered or flashing else 1)
+        draw_chamfered_panel(
+            frame,
+            (x1, y1, x2, y2),
+            fill_color=fill_color,
+            border_color=border_color,
+            alpha=0.62,
+            cut=7,
+            border_thickness=2 if self.hovered or flashing else 1,
+            accent_color=accent,
+        )
 
         # Dwell progress bar along bottom edge
         if self.hovered and self.hover_progress > 0.0:
-            bar_w = int((x2 - x1 - 4) * self.hover_progress)
-            cv2.rectangle(frame, (x1 + 2, y2 - 5), (x1 + 2 + bar_w, y2 - 2), (255, 255, 0), -1)
+            bar_w = int((x2 - x1 - 14) * self.hover_progress)
+            cv2.rectangle(frame, (x1 + 7, y2 - 5), (x1 + 7 + bar_w, y2 - 2), HOLO_GOLD, -1)
 
         text = self.display_label
         font = cv2.FONT_HERSHEY_SIMPLEX
-        scale = 0.42
+        scale = 0.41
         (tw, th), _ = cv2.getTextSize(text, font, scale, 1)
         tx = x1 + max(4, (x2 - x1 - tw) // 2)
         ty = y1 + (y2 - y1 + th) // 2 - 1
@@ -170,7 +191,7 @@ class VirtualSlider:
     def track_bounds(self):
         x1, y1, x2, y2 = self.rect
         track_x1 = x1 + 132
-        track_x2 = x2 - 16
+        track_x2 = x2 - 18
         track_y = (y1 + y2) // 2
         return track_x1, track_x2, track_y
 
@@ -187,8 +208,8 @@ class VirtualSlider:
         return round(self._clamp(raw), 2)
 
     def contains(self, x, y, padding=10):
-        tx1, tx2, ty = self.track_bounds
-        x1, y1, x2, y2 = self.rect
+        tx1, tx2, _ = self.track_bounds
+        _, y1, _, y2 = self.rect
         return (tx1 - padding <= x <= tx2 + padding) and (y1 - padding <= y <= y2 + padding)
 
     def update(self, hands_pinch):
@@ -201,7 +222,6 @@ class VirtualSlider:
         old_value = self.value
 
         if self.dragging:
-            # Stay attached to the closest still-pinching hand
             pinching = [
                 (abs(ix - self.knob_x()), ix)
                 for ix, _, pdist in hands_pinch
@@ -214,7 +234,6 @@ class VirtualSlider:
                 return self.value != old_value
             self.dragging = False
 
-        # Not currently dragging: check hover & new pinch grab on the track
         over_track = [
             (ix, iy, pdist)
             for ix, iy, pdist in hands_pinch
@@ -239,38 +258,43 @@ class VirtualSlider:
         tx1, tx2, ty = self.track_bounds
         kx = self.knob_x()
 
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (x1, y1), (x2, y2), (30, 42, 52), -1)
-        cv2.addWeighted(overlay, 0.65, frame, 0.35, 0, frame)
-
-        border_color = (0, 255, 140) if self.dragging else ((255, 255, 0) if self.hovered else (180, 210, 230))
-        cv2.rectangle(frame, (x1, y1), (x2, y2), border_color, 2 if self.dragging or self.hovered else 1)
+        border_color = HOLO_GREEN if self.dragging else (HOLO_GOLD if self.hovered else HOLO_SOFT_CYAN)
+        draw_chamfered_panel(
+            frame,
+            (x1, y1, x2, y2),
+            fill_color=HOLO_GLASS,
+            border_color=border_color,
+            alpha=0.60,
+            cut=7,
+            border_thickness=2 if self.dragging or self.hovered else 1,
+            accent_color=HOLO_CYAN if not self.dragging else HOLO_GREEN,
+        )
 
         label_text = f"{self.label}: {int(round(self.value * 100))}%"
         cv2.putText(
             frame,
             label_text,
-            (x1 + 10, ty + 5),
+            (x1 + 12, ty + 4),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.44,
-            (235, 248, 255),
+            0.42,
+            HOLO_TEXT,
             1,
             cv2.LINE_AA,
         )
 
         # Track background & filled active segment
-        cv2.line(frame, (tx1, ty), (tx2, ty), (85, 100, 115), 4)
-        fill_color = (0, 255, 140) if self.dragging else (255, 255, 0)
-        cv2.line(frame, (tx1, ty), (kx, ty), fill_color, 4)
+        cv2.line(frame, (tx1, ty), (tx2, ty), (65, 78, 92), 4, cv2.LINE_AA)
+        fill_color = HOLO_GREEN if self.dragging else HOLO_CYAN
+        cv2.line(frame, (tx1, ty), (kx, ty), fill_color, 4, cv2.LINE_AA)
 
-        # Draggable knob
+        # Draggable glowing target knob
         knob_radius = 9 if self.dragging else 7
-        cv2.circle(frame, (kx, ty), knob_radius, fill_color, cv2.FILLED)
-        cv2.circle(frame, (kx, ty), knob_radius, (255, 255, 255), 1)
+        cv2.circle(frame, (kx, ty), knob_radius, fill_color, cv2.FILLED, cv2.LINE_AA)
+        cv2.circle(frame, (kx, ty), knob_radius + 2, HOLO_GOLD if self.dragging else (255, 255, 255), 1, cv2.LINE_AA)
 
 
 class FloatingControlPanel:
-    """Top-right air control panel with toggle/action buttons and a live confidence slider."""
+    """Responsive top-right holographic command bar with air buttons and confidence slider."""
 
     PANEL_RECT = (250, 10, 630, 98)
 
@@ -279,11 +303,13 @@ class FloatingControlPanel:
         yolo_enabled=True,
         show_landmarks=True,
         confidence=0.50,
+        frame_width=640,
         time_func=None,
     ):
         self._time = time_func or time.perf_counter
+        self._layout_width = None
+        self.panel_rect = self.PANEL_RECT
 
-        # Top row: 4 crisp buttons spanning x=254..630, y=10..48
         self.buttons = [
             VirtualButton(
                 key="toggle_yolo",
@@ -305,7 +331,7 @@ class FloatingControlPanel:
             ),
             VirtualButton(
                 key="spawn_object",
-                label="+ OBJECT",
+                label="+ ORB",
                 rect=(446, 10, 534, 48),
                 is_toggle=False,
             ),
@@ -318,7 +344,6 @@ class FloatingControlPanel:
         ]
         self._buttons_by_key = {btn.key: btn for btn in self.buttons}
 
-        # Second row: confidence slider spanning x=254..630, y=58..96
         self.confidence_slider = VirtualSlider(
             key="confidence",
             label="YOLO CONF",
@@ -329,6 +354,29 @@ class FloatingControlPanel:
         )
 
         self.is_interacting = False
+        self.sync_layout(frame_width)
+
+    def sync_layout(self, frame_width):
+        """Anchor toolbar cleanly to the top-right corner for any frame width (640p or 720p+)."""
+        frame_width = int(frame_width)
+        if self._layout_width == frame_width:
+            return
+        self._layout_width = frame_width
+
+        btn_w = 88
+        gap = 8
+        total_w = 4 * btn_w + 3 * gap  # 376px
+        right = frame_width - 10 if frame_width <= 700 else frame_width - 16
+        left = max(254, right - total_w)
+        top = 10 if frame_width <= 700 else 14
+
+        for idx, btn in enumerate(self.buttons):
+            bx1 = left + idx * (btn_w + gap)
+            btn.rect = (bx1, top, bx1 + btn_w, top + 38)
+
+        slider_top = top + 48
+        self.confidence_slider.rect = (left, slider_top, left + total_w, slider_top + 38)
+        self.panel_rect = (left - 4, top, left + total_w, slider_top + 40)
 
     @property
     def yolo_enabled(self):
@@ -361,8 +409,6 @@ class FloatingControlPanel:
             }
 
         triggered = []
-
-        # Update slider first; if actively dragging slider, skip button clicks
         conf_changed = self.confidence_slider.update(hands_pinch)
 
         if not self.confidence_slider.dragging:
@@ -396,11 +442,11 @@ class FloatingControlPanel:
 
         self.confidence_slider.draw(frame)
 
-        # Draw subtle fingertip cursor ring when aiming at the floating UI
+        # Draw subtle fingertip cursor highlight when aiming at the floating UI
         if hands_pinch and self.is_interacting:
-            px1, py1, px2, py2 = self.PANEL_RECT
+            px1, py1, px2, py2 = self.panel_rect
             for ix, iy, pdist in hands_pinch:
                 if (px1 - 20 <= ix <= px2 + 20) and (py1 - 20 <= iy <= py2 + 20):
-                    ring_color = (0, 255, 140) if pdist < PINCH_CLICK_THRESHOLD else (255, 255, 0)
-                    cv2.circle(frame, (int(ix), int(iy)), 10, ring_color, 2)
+                    ring_color = HOLO_GREEN if pdist < PINCH_CLICK_THRESHOLD else HOLO_GOLD
+                    cv2.circle(frame, (int(ix), int(iy)), 11, ring_color, 2, cv2.LINE_AA)
                     cv2.circle(frame, (int(ix), int(iy)), 3, (255, 255, 255), cv2.FILLED)

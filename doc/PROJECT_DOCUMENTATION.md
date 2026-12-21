@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.14.0
+### Version: 0.15.0
 **Developer:** Akash.p(skye)
 
 ---
@@ -73,10 +73,12 @@ HoloVision AI/
 │   │   └── object_scanner.py
 │   ├── ui/
 │   │   ├── controls.py
+│   │   ├── holo_effects.py
 │   │   ├── hud.py
 │   │   └── virtual_objects.py
 │   └── utils/
-│       └── fps.py
+│       ├── fps.py
+│       └── smoothing.py
 ├── tests/
 ├── assets/
 │   ├── images/
@@ -613,6 +615,42 @@ Version: v0.14.0
 
 Next: Milestone 15 — Sci-Fi Holographic Visuals & Smooth Tracking
 
+---
+
+# ✅ Milestone 15 — Sci-Fi Holographic Visuals & Smooth Tracking
+
+## Goal
+Eliminate raw landmark jitter and upgrade HoloVision AI's interface to a cohesive, responsive sci-fi holographic experience.
+
+## Features Added
+- `LandmarkSmoother` (`src/utils/smoothing.py`): velocity-adaptive exponential filter that dampens small webcam jitter while ramping smoothly to zero lag on fast gestures, with cross-frame multi-hand identity matching
+- `holo_effects.py` (`src/ui/holo_effects.py`): pulsing cyan fingertip targeting cursors, live pinch-proximity energy arcs & thumb-index tether, viewport corner brackets, and active status indicator
+- Upgraded `VirtualObject` (`src/ui/virtual_objects.py`): fast ROI-blended glowing holographic orbs with specular highlight, grabbed double halo, fading motion trails, and smooth post-release inertia glide + edge bounce physics
+- Upgraded neon `HUD` (`src/ui/hud.py`): dark-navy translucent glass panel with electric cyan corner accents, live color-coded FPS performance bar, and holographic per-finger status pills
+- Live `h` keyboard shortcut to toggle Holo FX mode on/off
+
+## Files
+- Created: `src/utils/smoothing.py`
+- Created: `src/ui/holo_effects.py`
+- Created: `tests/test_holo_and_smoothing.py`
+- Modified: `src/ui/virtual_objects.py`, `src/ui/hud.py`, `src/core/engine.py`, `README.md`
+
+## Concepts Learned
+- Velocity-Adaptive Signal Filtering (Jitter vs. Lag Tradeoff)
+- Multi-Object Track Matching
+- Lightweight ROI Alpha Blending for Real-Time Glow
+- 2D Friction Inertia & Wall Bounce Physics
+
+## Result
+HoloVision AI now feels rock-steady under real webcams and renders a cohesive sci-fi holographic dashboard, glowing orbs with trails/inertia, and live fingertip pinch rings.
+
+## Status
+✅ Completed
+
+Version: v0.15.0
+
+Next: Milestone 16 — Voice Commands / AI Object Assistant
+
 # 📚 Engineering Concepts Learned
 
 ✔ Virtual Environments
@@ -686,11 +724,11 @@ Next: Milestone 15 — Sci-Fi Holographic Visuals & Smooth Tracking
 
 ---
 
-## Phase 5
+## Phase 5 (In Progress)
 
-- [ ] Holographic Interface
-- [ ] AI Dashboard
-- [ ] AR-style UI
+- [x] Holographic Interface
+- [x] AI Dashboard
+- [x] AR-style UI
 - [ ] HoloVision v1.0
 
 ---
@@ -698,10 +736,10 @@ Next: Milestone 15 — Sci-Fi Holographic Visuals & Smooth Tracking
 # 📈 Current Progress
 
 ```
-███████████████░░░░░ 75%
+████████████████░░░░ 80%
 ```
 
-Version: **0.14.0**
+Version: **0.15.0**
 
 ---
 

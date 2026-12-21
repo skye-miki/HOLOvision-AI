@@ -23,6 +23,16 @@ class HandDetector:
         )
 
         self.mpDraw = mp.solutions.drawing_utils
+        self.landmarkStyle = self.mpDraw.DrawingSpec(
+            color=(255, 235, 130),
+            thickness=1,
+            circle_radius=2,
+        )
+        self.connectionStyle = self.mpDraw.DrawingSpec(
+            color=(230, 190, 20),
+            thickness=1,
+            circle_radius=1,
+        )
 
         self.results = None
 
@@ -49,6 +59,8 @@ class HandDetector:
                         frame,
                         handLms,
                         self.mpHands.HAND_CONNECTIONS,
+                        self.landmarkStyle,
+                        self.connectionStyle,
                     )
 
         return frame

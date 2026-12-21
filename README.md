@@ -9,6 +9,8 @@ A real-time computer vision system combining **two-hand tracking**, **gesture re
 - Independent multi-hand pinch-to-grab virtual objects with boundary clamping
 - Real-time YOLOv8 object detection with holographic AI Scanner (lock-on reticle, floating object info card, and gesture-triggered cropped snapshots)
 - Interactive air UI: pinch- or hover-clickable floating buttons (`YOLO`, `HANDS`, `+ OBJECT`, `RESET`) and a live pinch-draggable YOLO confidence slider
+- Velocity-adaptive hand landmark smoothing (eliminates jitter while keeping fast drags lag-free)
+- Holographic HD widescreen interface (`1280×720` capture): compact chamfered telemetry dock with spinning ring emblem, visual 5-finger bar matrix, rotating targeting reticles, cyan holographic hand skeleton, glowing virtual orbs with motion trails & inertia physics, and a bottom Quick-Guide bar
 - Smoothed real-time FPS counter and unified semi-transparent HUD
 - Modular architecture (`Camera`, `HoloVisionEngine`, `FPSCounter`) with automated unit tests
 
@@ -41,10 +43,12 @@ HoloVision AI/
 │   │   └── object_scanner.py  # Holographic scanner, lock-on info card & snapshots
 │   ├── ui/
 │   │   ├── controls.py        # Air buttons, confidence slider & floating toolbar
-│   │   ├── hud.py             # Unified Heads-Up Display
-│   │   └── virtual_objects.py # Draggable virtual objects & targeting
+│   │   ├── holo_effects.py    # Fingertip targeting cursors, pinch arcs & viewport HUD
+│   │   ├── hud.py             # Neon holographic Heads-Up Display
+│   │   └── virtual_objects.py # Glowing virtual orbs with trails, physics & targeting
 │   └── utils/
-│       └── fps.py             # Smoothed FPS counter
+│       ├── fps.py             # Smoothed FPS counter
+│       └── smoothing.py       # Velocity-adaptive multi-hand landmark smoother
 ├── tests/
 ├── assets/
 └── doc/
@@ -77,6 +81,8 @@ python main.py
 - **Show `Peace` gesture (or press `c`):** Saves a clean cropped snapshot of the locked/targeted object to `screenshots/`.
 - **Hold `Fist` gesture (or press `x`):** Unlocks the current target.
 - **Top-right Floating Controls:** Hover (`~0.45s` dwell) or pinch over `YOLO: ON/OFF`, `HANDS: ON/OFF`, `+ OBJECT`, or `RESET`; pinch and slide `YOLO CONF` (`15%–90%`) to adjust detection confidence live.
+- **Press `g`:** Toggle the bottom Quick-Guide bar on/off live.
+- **Press `h`:** Toggle holographic visual effects (`Holo FX`) on/off live.
 - **Press `q` or `Esc`** (or close the window): Exit cleanly.
 
 ## Running Tests

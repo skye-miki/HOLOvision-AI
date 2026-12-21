@@ -5,6 +5,18 @@ from pathlib import Path
 
 import cv2
 
+from src.ui.holo_effects import (
+    HOLO_CYAN,
+    HOLO_GLASS,
+    HOLO_GOLD,
+    HOLO_GREEN,
+    HOLO_MUTED,
+    HOLO_SOFT_CYAN,
+    HOLO_TEXT,
+    draw_chamfered_panel,
+    draw_holo_ring,
+)
+
 
 class ObjectScanner:
     """Handles gesture-driven scanning, lock-on tracking, info cards, and snapshots
@@ -339,7 +351,7 @@ class ObjectScanner:
 
         return (int(card_x), int(card_y), int(card_x + card_w), int(card_y + card_h))
 
-    def _draw_info_card(self, frame, detection):
+    def _draw_info_card(self, frame, detection, toolbar_rect=(250, 10, 630, 98)):
         box = detection["box"]
         x1, y1, x2, y2 = box
         box_w = max(1, x2 - x1)
@@ -348,45 +360,56 @@ class ObjectScanner:
         frame_h, frame_w = frame.shape[:2]
         area_pct = (box_w * box_h) / max(1, frame_w * frame_h) * 100.0
 
-        rx1, ry1, rx2, ry2 = self.compute_info_card_rect(box, frame.shape)
+        rx1, ry1, rx2, ry2 = self.compute_info_card_rect(
+            box,
+            frame.shape,
+            toolbar_rect=toolbar_rect,
+        )
 
-        # Leader line from object edge to card
+        # Clean leader line from object edge to holographic analysis card
         anchor_x = x2 if rx1 >= x2 else x1
         anchor_y = max(y1, min(y2, (ry1 + ry2) // 2))
         card_anchor_x = rx1 if rx1 >= x2 else rx2
-        cv2.line(frame, (anchor_x, anchor_y), (card_anchor_x, (ry1 + ry2) // 2), (0, 255, 140), 1)
+        cv2.line(frame, (anchor_x, anchor_y), (card_anchor_x, (ry1 + ry2) // 2), HOLO_GOLD, 1, cv2.LINE_AA)
+        cv2.circle(frame, (anchor_x, anchor_y), 3, HOLO_GOLD, cv2.FILLED, cv2.LINE_AA)
 
-        # Translucent dark holographic card
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (rx1, ry1), (rx2, ry2), (20, 35, 25), -1)
-        cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
-        cv2.rectangle(frame, (rx1, ry1), (rx2, ry2), (0, 255, 140), 2)
+        # Chamfered translucent holographic analysis card
+        draw_chamfered_panel(
+            frame,
+            (rx1, ry1, rx2, ry2),
+            fill_color=HOLO_GLASS,
+            border_color=HOLO_GOLD,
+            alpha=0.68,
+            cut=10,
+            border_thickness=1,
+            accent_color=HOLO_CYAN,
+        )
 
         # Header & metrics
-        title = f"LOCKED: {detection['name'].upper()}"
+        title = f"LOCKED // {detection['name'].upper()}"
         cv2.putText(frame, title[:20], (rx1 + 10, ry1 + 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 255, 140), 2)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.46, HOLO_GOLD, 1, cv2.LINE_AA)
 
         conf = detection["confidence"]
         cv2.putText(frame, f"CONF : {int(conf * 100)}%", (rx1 + 10, ry1 + 44),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.44, (235, 255, 235), 1)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, HOLO_TEXT, 1, cv2.LINE_AA)
 
         # Mini confidence bar
         bar_x1, bar_y1 = rx1 + 105, ry1 + 35
-        bar_w = max(20, (rx2 - 10) - bar_x1)
-        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + 10), (70, 90, 75), -1)
+        bar_w = max(20, (rx2 - 12) - bar_x1)
+        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + bar_w, bar_y1 + 9), (55, 62, 72), -1)
         fill_w = int(bar_w * max(0.0, min(1.0, conf)))
-        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + fill_w, bar_y1 + 10), (0, 255, 140), -1)
+        cv2.rectangle(frame, (bar_x1, bar_y1), (bar_x1 + fill_w, bar_y1 + 9), HOLO_GREEN, -1)
 
         cv2.putText(frame, f"SIZE : {box_w}x{box_h}px ({area_pct:.1f}%)", (rx1 + 10, ry1 + 66),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, (220, 235, 225), 1)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, HOLO_TEXT, 1, cv2.LINE_AA)
         cv2.putText(frame, f"POS  : ({cx}, {cy})", (rx1 + 10, ry1 + 86),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, (220, 235, 225), 1)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, HOLO_TEXT, 1, cv2.LINE_AA)
         cv2.putText(frame, "PEACE:SNAP | FIST:UNLOCK", (rx1 + 10, ry1 + 107),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.36, (160, 230, 185), 1)
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, HOLO_CYAN, 1, cv2.LINE_AA)
 
-    def draw(self, frame, detections, pointed_target, state):
-        """Render YOLO boxes, holographic scan reticle, info card, and toast feedback."""
+    def draw(self, frame, detections, pointed_target, state, tick=0.0, toolbar_rect=(250, 10, 630, 98)):
+        """Render YOLO boxes, rotating holographic scan reticle, info card, and toast feedback."""
         now = self._time()
         locked = state.get("locked_detection")
         status = state.get("status", "IDLE")
@@ -397,70 +420,118 @@ class ObjectScanner:
             x1, y1, x2, y2 = box
             name = detection["name"]
             conf = detection["confidence"]
+            cx, cy = int((x1 + x2) / 2), int((y1 + y2) / 2)
+            reticle_r = max(16, min(38, min(x2 - x1, y2 - y1) // 4))
 
             is_locked = locked is not None and detection["box"] == locked["box"] and name == locked["name"]
             is_pointed = pointed_target is detection
 
             if is_locked:
-                # Subtle translucent highlight + bright neon green brackets + reticle
-                overlay = frame.copy()
-                cv2.rectangle(overlay, (x1, y1), (x2, y2), (0, 255, 120), -1)
-                cv2.addWeighted(overlay, 0.12, frame, 0.88, 0, frame)
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 200, 100), 1)
-                self._draw_corner_brackets(frame, box, (0, 255, 140), thickness=3, length=22)
+                # Subtle golden-emerald highlight + rotating holographic targeting reticle
+                h, w = frame.shape[:2]
+                rx1, ry1 = max(0, x1), max(0, y1)
+                rx2, ry2 = min(w, x2), min(h, y2)
+                if rx2 > rx1 and ry2 > ry1:
+                    roi = frame[ry1:ry2, rx1:rx2]
+                    tint = roi.copy()
+                    tint[:] = (35, 75, 45)
+                    cv2.addWeighted(tint, 0.14, roi, 0.86, 0, roi)
 
-                cx, cy = int((x1 + x2) / 2), int((y1 + y2) / 2)
-                cv2.circle(frame, (cx, cy), 12, (0, 255, 140), 1)
-                cv2.line(frame, (cx - 18, cy), (cx + 18, cy), (0, 255, 140), 1)
-                cv2.line(frame, (cx, cy - 18), (cx, cy + 18), (0, 255, 140), 1)
+                cv2.rectangle(frame, (x1, y1), (x2, y2), HOLO_SOFT_CYAN, 1)
+                self._draw_corner_brackets(frame, box, HOLO_GOLD, thickness=3, length=22)
 
-                label = f"[LOCKED] {name} {conf:.2f}"
-                cv2.putText(frame, label, (x1, max(y1 - 10, 20)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 140), 2)
+                draw_holo_ring(
+                    frame,
+                    center=(cx, cy),
+                    radius=reticle_r,
+                    tick=tick,
+                    primary_color=HOLO_GOLD,
+                    accent_color=HOLO_GREEN,
+                    speed=65.0,
+                )
+
+                label = f"[LOCKED] {name.upper()} {int(conf * 100)}%"
+                (lw, lh), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+                ly = max(y1 - 8, 22)
+                draw_chamfered_panel(
+                    frame,
+                    (x1, ly - lh - 6, x1 + lw + 12, ly + 4),
+                    fill_color=HOLO_GLASS,
+                    border_color=HOLO_GOLD,
+                    alpha=0.70,
+                    cut=4,
+                    border_thickness=1,
+                )
+                cv2.putText(frame, label, (x1 + 6, ly),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, HOLO_GOLD, 1, cv2.LINE_AA)
 
             elif is_pointed and state.get("is_scanning", status == "SCANNING"):
-                # Cyan scanning brackets + animated horizontal scan sweep bar
-                self._draw_corner_brackets(frame, box, (255, 255, 0), thickness=3, length=20)
+                # Electric cyan scanning brackets + rotating reticle + horizontal scan sweep
+                self._draw_corner_brackets(frame, box, HOLO_CYAN, thickness=3, length=20)
                 scan_y = int(y1 + (y2 - y1) * progress)
-                cv2.line(frame, (x1 + 2, scan_y), (x2 - 2, scan_y), (255, 255, 0), 2)
+                cv2.line(frame, (x1 + 2, scan_y), (x2 - 2, scan_y), HOLO_CYAN, 2, cv2.LINE_AA)
 
-                # Progress bar along bottom of box
+                draw_holo_ring(
+                    frame,
+                    center=(cx, cy),
+                    radius=reticle_r,
+                    tick=tick,
+                    primary_color=HOLO_CYAN,
+                    accent_color=HOLO_GOLD,
+                    speed=110.0,
+                )
+
                 bar_y = min(frame.shape[0] - 8, y2 + 8)
-                cv2.rectangle(frame, (x1, bar_y), (x2, bar_y + 6), (60, 60, 60), -1)
+                cv2.rectangle(frame, (x1, bar_y), (x2, bar_y + 6), (50, 56, 66), -1)
                 fill_x = int(x1 + (x2 - x1) * progress)
-                cv2.rectangle(frame, (x1, bar_y), (fill_x, bar_y + 6), (255, 255, 0), -1)
+                cv2.rectangle(frame, (x1, bar_y), (fill_x, bar_y + 6), HOLO_CYAN, -1)
 
-                label = f"SCANNING {name} {int(progress * 100)}%"
-                cv2.putText(frame, label, (x1, max(y1 - 10, 20)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 0), 2)
+                label = f"SCANNING {name.upper()} {int(progress * 100)}%"
+                (lw, lh), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+                ly = max(y1 - 8, 22)
+                draw_chamfered_panel(
+                    frame,
+                    (x1, ly - lh - 6, x1 + lw + 12, ly + 4),
+                    fill_color=HOLO_GLASS,
+                    border_color=HOLO_CYAN,
+                    alpha=0.70,
+                    cut=4,
+                    border_thickness=1,
+                )
+                cv2.putText(frame, label, (x1 + 6, ly),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.45, HOLO_CYAN, 1, cv2.LINE_AA)
 
             else:
-                # Standard untargeted detection: clean yellow brackets + label
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 220, 255), 1)
-                self._draw_corner_brackets(frame, box, (0, 255, 255), thickness=2, length=14)
-                label = f"{name} {conf:.2f}"
-                cv2.putText(frame, label, (x1, max(y1 - 10, 20)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
+                # Subtle uncluttered corner brackets for background detections
+                self._draw_corner_brackets(frame, box, HOLO_SOFT_CYAN, thickness=2, length=14)
+                label = f"{name} {int(conf * 100)}%"
+                cv2.putText(frame, label, (x1, max(y1 - 8, 20)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.46, HOLO_CYAN, 1, cv2.LINE_AA)
 
-        # Draw floating info card for locked object (even during grace period)
+        # Draw floating holographic analysis card for locked object
         if locked is not None:
-            self._draw_info_card(frame, locked)
+            self._draw_info_card(frame, locked, toolbar_rect=toolbar_rect)
 
         # Brief white border flash on snapshot capture
         if now < self._flash_until:
             h, w = frame.shape[:2]
             cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (255, 255, 255), 8)
 
-        # Toast notification banner at bottom
+        # Sleek chamfered toast notification pill
         if self._toast_text and now < self._toast_until:
             h, w = frame.shape[:2]
             text = self._toast_text
-            (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2)
+            (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.50, 1)
             tx = max(15, (w - tw) // 2)
-            ty = h - 22
+            ty = h - 46
 
-            overlay = frame.copy()
-            cv2.rectangle(overlay, (tx - 12, ty - th - 10), (tx + tw + 12, ty + 10), (20, 45, 30), -1)
-            cv2.addWeighted(overlay, 0.78, frame, 0.22, 0, frame)
-            cv2.rectangle(frame, (tx - 12, ty - th - 10), (tx + tw + 12, ty + 10), (0, 255, 140), 1)
-            cv2.putText(frame, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 140), 2)
+            draw_chamfered_panel(
+                frame,
+                (tx - 14, ty - th - 10, tx + tw + 14, ty + 10),
+                fill_color=HOLO_GLASS,
+                border_color=HOLO_GREEN,
+                alpha=0.78,
+                cut=8,
+                border_thickness=1,
+            )
+            cv2.putText(frame, text, (tx, ty), cv2.FONT_HERSHEY_SIMPLEX, 0.50, HOLO_GREEN, 1, cv2.LINE_AA)
