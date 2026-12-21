@@ -1,3 +1,5 @@
+from collections import Counter
+from datetime import datetime
 import time
 
 import cv2
@@ -6,7 +8,11 @@ from src.core.camera import Camera
 from src.gestures.gesture_detector import GestureDetector
 from src.object_detection.object_scanner import ObjectScanner
 from src.ui.controls import FloatingControlPanel
-from src.ui.holo_effects import draw_hand_cursors, draw_holo_frame_overlay
+from src.ui.holo_effects import (
+    draw_hand_cursors,
+    draw_holo_frame_overlay,
+    draw_voice_help_overlay,
+)
 from src.ui.hud import HUD
 from src.ui.virtual_objects import (
     VirtualObject,
@@ -15,6 +21,8 @@ from src.ui.virtual_objects import (
 )
 from src.utils.fps import FPSCounter
 from src.utils.smoothing import LandmarkSmoother
+from src.voice.speaker import VoiceSpeaker
+from src.voice.voice_controller import VoiceController
 
 MAX_VIRTUAL_OBJECTS = 8
 SPAWN_PALETTE = [
@@ -46,7 +54,7 @@ def default_virtual_objects(frame_shape=None):
 
 class HoloVisionEngine:
     """Core orchestrator coordinating camera, tracking, smoothing, YOLO detection,
-    AI scanner, floating holographic UI, Holo FX, and HUD.
+    AI scanner, floating holographic UI, Holo FX, HUD, and Voice Commands.
     """
 
     def __init__(
@@ -60,10 +68,13 @@ class HoloVisionEngine:
         hud=None,
         fps_counter=None,
         smoother=None,
+        voice_controller=None,
+        speaker=None,
         objects=None,
         yolo_interval=4,
         holo_fx=True,
         show_guide=True,
+        enable_voice=True,
         window_name="HoloVision AI",
         window_size=(1120, 630),
     ):
@@ -76,6 +87,17 @@ class HoloVisionEngine:
         self.hud = hud or HUD()
         self.fps_counter = fps_counter or FPSCounter()
         self.smoother = smoother if smoother is not None else LandmarkSmoother()
+        self.enable_voice = bool(enable_voice)
+        self.voice_controller = (
+            voice_controller
+            if voice_controller is not None
+            else VoiceController(enabled=self.enable_voice)
+        )
+        self.speaker = (
+            speaker
+            if speaker is not None
+            else VoiceSpeaker(enabled=self.enable_voice)
+        )
         self._custom_objects = objects is not None
         self.objects = objects if objects is not None else default_virtual_objects()
         self.yolo_interval = max(1, int(yolo_interval))
@@ -92,6 +114,10 @@ class HoloVisionEngine:
         self._last_frame_shape = None
         self._last_target = None
         self._initialized_layout_shape = None
+        self._should_quit = False
+        self._help_until = 0.0
+        self._pending_full_screenshot = False
+        self.last_screen_capture_path = None
 
     def _ensure_detectors(self):
         if self.hand_detector is None:
@@ -109,6 +135,11 @@ class HoloVisionEngine:
             self.object_detector = ObjectDetector(
                 confidence=self.controls.confidence,
             )
+
+    def _show_toast(self, message, duration=2.0):
+        now = self.scanner._time()
+        self.scanner._toast_text = message
+        self.scanner._toast_until = now + duration
 
     def spawn_virtual_object(self):
         """Spawn a new virtual orb in the clear workspace up to MAX_VIRTUAL_OBJECTS."""
@@ -140,6 +171,19 @@ class HoloVisionEngine:
         self._spawn_index = 0
         self.scanner.unlock()
 
+    def _set_yolo_enabled(self, enabled):
+        btn = self.controls._buttons_by_key["toggle_yolo"]
+        btn.active = bool(enabled)
+        if not btn.active:
+            self.detections = []
+            self.scanner.unlock()
+        else:
+            self._force_yolo_refresh = True
+
+    def _set_hands_visible(self, visible):
+        btn = self.controls._buttons_by_key["toggle_landmarks"]
+        btn.active = bool(visible)
+
     def _apply_control_events(self, controls_state):
         if hasattr(self.object_detector, "confidence"):
             self.object_detector.confidence = self.controls.confidence
@@ -156,8 +200,259 @@ class HoloVisionEngine:
             elif event == "reset_objects":
                 self.reset_workspace()
 
+    def _find_matching_detections(self, query):
+        """Find detections matching a normalized object query (exact or substring match)."""
+        if not query:
+            return []
+        q = query.lower().strip()
+        exact = [d for d in self.detections if d["name"].lower() == q]
+        if exact:
+            return exact
+        return [d for d in self.detections if q in d["name"].lower() or d["name"].lower() in q]
+
+    def save_full_screenshot(self, rendered_frame):
+        """Save the full rendered holographic UI frame to screenshots/."""
+        if rendered_frame is None:
+            return None
+        out_dir = self.scanner.screenshot_dir
+        out_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:19]
+        filename = f"holovision_screen_{timestamp}.png"
+        out_path = out_dir / filename
+        if not cv2.imwrite(str(out_path), rendered_frame):
+            return None
+        self.last_screen_capture_path = out_path
+        now = self.scanner._time()
+        self.scanner._flash_until = now + 0.22
+        self._show_toast(f"SCREEN SAVED: {filename}", duration=2.2)
+        return out_path
+
+    def execute_voice_command(self, cmd, clean_frame=None, target=None, hand_count=0, fps=0.0):
+        """Execute a parsed voice command dict and trigger spoken/visual feedback."""
+        if not cmd:
+            return None
+
+        action = cmd.get("action")
+        reply = ""
+
+        if action == "full_screenshot":
+            self._pending_full_screenshot = True
+            reply = "Full screenshot saved"
+
+        elif action == "find_object":
+            query = cmd.get("query", "")
+            matches = self._find_matching_detections(query)
+            if matches:
+                best = max(matches, key=lambda d: d["confidence"])
+                self.scanner._lock_on(best, self.scanner._time())
+                pct = int(round(best["confidence"] * 100))
+                reply = f"Found {best['name']} with {pct} percent confidence. Locked on."
+                self._show_toast(f"FOUND & LOCKED: {best['name'].upper()} ({pct}%)")
+            else:
+                reply = f"I don't see a {query} right now"
+                self._show_toast(f"NOT FOUND: {query.upper()}")
+
+        elif action == "count_objects":
+            query = cmd.get("query")
+            if query:
+                matches = self._find_matching_detections(query)
+                count = len(matches)
+                label = matches[0]["name"] if matches else query
+                if count == 0:
+                    reply = f"I don't see any {label} right now"
+                    self._show_toast(f"COUNT: 0 {label.upper()}")
+                elif count == 1:
+                    reply = f"I see 1 {label}"
+                    self._show_toast(f"COUNT: 1 {label.upper()}")
+                else:
+                    reply = f"I see {count} {label}s"
+                    self._show_toast(f"COUNT: {count} {label.upper()}S")
+            else:
+                if not self.detections:
+                    reply = "No objects detected right now"
+                    self._show_toast("SCENE: 0 OBJECTS")
+                else:
+                    counts = Counter(d["name"] for d in self.detections)
+                    parts = [
+                        f"{n} {name}" if n == 1 else f"{n} {name}s"
+                        for name, n in counts.most_common(4)
+                    ]
+                    total = len(self.detections)
+                    noun = "object" if total == 1 else "objects"
+                    reply = f"I see {total} {noun}: " + ", ".join(parts)
+                    short_toast = ", ".join(f"{n} {name.upper()}" for name, n in counts.most_common(3))
+                    self._show_toast(f"SCENE ({total}): {short_toast}")
+
+        elif action == "tell_time":
+            now_dt = datetime.now()
+            spoken_time = now_dt.strftime("%I:%M %p").lstrip("0")
+            reply = f"It is {spoken_time}"
+            self._show_toast(f"TIME: {spoken_time}")
+
+        elif action == "tell_date":
+            now_dt = datetime.now()
+            spoken_date = now_dt.strftime("%A, %B %d, %Y").replace(" 0", " ")
+            reply = f"Today is {spoken_date}"
+            self._show_toast(f"DATE: {now_dt.strftime('%a, %b %d, %Y').upper()}")
+
+        elif action == "show_help":
+            self._help_until = self.scanner._time() + 8.0
+            reply = "Voice commands displayed. Try find object, count objects, full screenshot, or spawn orb."
+
+        elif action == "hide_help":
+            self._help_until = 0.0
+            reply = "Help closed"
+
+        elif action == "snapshot":
+            snap_target = self.scanner.locked_detection or target
+            if snap_target is not None and clean_frame is not None:
+                path = self.scanner.capture_snapshot(clean_frame, detection=snap_target)
+                if path is not None:
+                    reply = f"Snapshot saved for {snap_target['name']}"
+                else:
+                    reply = "Please wait before taking another snapshot"
+            else:
+                reply = "No target detected to capture"
+                self._show_toast("VOICE: NO TARGET TO CAPTURE")
+
+        elif action == "lock":
+            candidate = target or (
+                max(self.detections, key=lambda d: d["confidence"])
+                if self.detections
+                else None
+            )
+            if candidate is not None:
+                self.scanner._lock_on(candidate, self.scanner._time())
+                reply = f"Locked onto {candidate['name']}"
+                self._show_toast(f"LOCKED: {candidate['name'].upper()}")
+            else:
+                reply = "No object detected to lock onto"
+                self._show_toast("VOICE: NO OBJECT IN VIEW")
+
+        elif action == "unlock":
+            self.scanner.unlock()
+            reply = "Target unlocked"
+            self._show_toast("TARGET UNLOCKED")
+
+        elif action == "identify":
+            focus = self.scanner.locked_detection or target
+            if focus is not None:
+                pct = int(round(focus["confidence"] * 100))
+                reply = f"That is a {focus['name']} with {pct} percent confidence"
+                self._show_toast(f"IDENTIFIED: {focus['name'].upper()} ({pct}%)")
+            elif self.detections:
+                unique_names = []
+                for det in self.detections:
+                    if det["name"] not in unique_names:
+                        unique_names.append(det["name"])
+                summary = ", ".join(unique_names[:4])
+                reply = f"I can see {summary}"
+                self._show_toast(f"VISIBLE: {summary.upper()}")
+            else:
+                reply = "No objects detected right now"
+                self._show_toast("NO OBJECTS DETECTED")
+
+        elif action == "spawn_object":
+            obj = self.spawn_virtual_object()
+            if obj is not None:
+                reply = f"Orb spawned. Total {len(self.objects)}"
+                self._show_toast(f"ORB SPAWNED ({len(self.objects)})")
+            else:
+                reply = "Maximum orbs reached"
+                self._show_toast("MAX ORBS REACHED")
+
+        elif action == "reset_objects":
+            self.reset_workspace()
+            reply = "Workspace reset"
+            self._show_toast("WORKSPACE RESET")
+
+        elif action == "yolo_on":
+            self._set_yolo_enabled(True)
+            reply = "Object detection enabled"
+            self._show_toast("YOLO DETECTION: ON")
+
+        elif action == "yolo_off":
+            self._set_yolo_enabled(False)
+            reply = "Object detection disabled"
+            self._show_toast("YOLO DETECTION: OFF")
+
+        elif action == "toggle_yolo":
+            new_state = not self.controls.yolo_enabled
+            self._set_yolo_enabled(new_state)
+            reply = "Object detection enabled" if new_state else "Object detection disabled"
+            self._show_toast(f"YOLO DETECTION: {'ON' if new_state else 'OFF'}")
+
+        elif action == "hands_on":
+            self._set_hands_visible(True)
+            reply = "Hand skeleton visible"
+
+        elif action == "hands_off":
+            self._set_hands_visible(False)
+            reply = "Hand skeleton hidden"
+
+        elif action == "toggle_hands":
+            new_state = not self.controls.show_landmarks
+            self._set_hands_visible(new_state)
+            reply = "Hand skeleton visible" if new_state else "Hand skeleton hidden"
+
+        elif action == "holo_on":
+            self.holo_fx = True
+            reply = "Holographic effects enabled"
+
+        elif action == "holo_off":
+            self.holo_fx = False
+            reply = "Holographic effects disabled"
+
+        elif action == "guide_on":
+            self.show_guide = True
+            reply = "Guide bar shown"
+
+        elif action == "guide_off":
+            self.show_guide = False
+            reply = "Guide bar hidden"
+
+        elif action == "toggle_guide":
+            self.show_guide = not self.show_guide
+            reply = "Guide bar shown" if self.show_guide else "Guide bar hidden"
+
+        elif action == "set_confidence":
+            val = float(cmd["value"])
+            self.controls.confidence_slider.value = val
+            if hasattr(self.object_detector, "confidence"):
+                self.object_detector.confidence = val
+            pct = int(round(val * 100))
+            reply = f"Detection confidence set to {pct} percent"
+            self._show_toast(f"YOLO CONFIDENCE: {pct}%")
+
+        elif action == "mute_tts":
+            self.speaker.mute()
+            self._show_toast("VOICE FEEDBACK MUTED")
+            return "Voice feedback muted"
+
+        elif action == "unmute_tts":
+            self.speaker.unmute()
+            reply = "Voice feedback enabled"
+            self._show_toast("VOICE FEEDBACK ON")
+
+        elif action == "status":
+            reply = (
+                f"System online at {int(fps)} frames per second, "
+                f"{hand_count} hand active, {len(self.objects)} orbs, "
+                f"and {len(self.detections)} objects detected"
+            )
+            self._show_toast(f"STATUS: {int(fps)} FPS | {len(self.detections)} OBJECTS")
+
+        elif action == "quit":
+            self._should_quit = True
+            reply = "Shutting down HoloVision"
+            self._show_toast("SHUTTING DOWN...")
+
+        if reply:
+            self.speaker.speak(reply)
+        return reply
+
     def process_frame(self, frame):
-        """Run one full perception, smoothing, floating UI, physics, scanning, and rendering pass."""
+        """Run one full perception, smoothing, voice, UI, physics, scanning, and rendering pass."""
         self._ensure_detectors()
 
         fps = self.fps_counter.update()
@@ -233,6 +528,19 @@ class HoloVisionEngine:
         target = find_target_detection(all_hands, self.detections)
         self._last_target = target
 
+        # Drain & execute any queued voice commands without blocking
+        executed_voice = []
+        if self.voice_controller is not None:
+            for cmd in self.voice_controller.poll_commands():
+                reply = self.execute_voice_command(
+                    cmd,
+                    clean_frame=clean_frame,
+                    target=target,
+                    hand_count=hand_count,
+                    fps=fps,
+                )
+                executed_voice.append({"command": cmd, "reply": reply})
+
         # Pause scanner gesture triggers while dragging a virtual orb or using floating UI
         any_grabbed = any(obj.grabbed for obj in self.objects)
         scanner_state = self.scanner.update(
@@ -260,6 +568,8 @@ class HoloVisionEngine:
         if self.holo_fx:
             draw_holo_frame_overlay(frame, tick=tick, show_guide=self.show_guide)
 
+        voice_ui = self.voice_controller.get_ui_state() if self.voice_controller else None
+
         self.hud.draw(
             frame=frame,
             hand_detected=hand_count > 0,
@@ -271,12 +581,22 @@ class HoloVisionEngine:
             target_name=scanner_state["hud_label"] if self.controls.yolo_enabled else "YOLO OFF",
             scanner_status=scanner_state["status"] if self.controls.yolo_enabled else None,
             tick=tick,
+            voice_state=voice_ui,
         )
 
         self.controls.draw(frame, hands_pinch=hands_pinch)
 
         if self.holo_fx and all_hands and hands_pinch:
             draw_hand_cursors(frame, all_hands, hands_pinch, tick=tick)
+
+        help_visible = self.scanner._time() < self._help_until
+        if help_visible:
+            draw_voice_help_overlay(frame)
+
+        full_screenshot_path = None
+        if self._pending_full_screenshot:
+            self._pending_full_screenshot = False
+            full_screenshot_path = self.save_full_screenshot(frame)
 
         state = {
             "fps": fps,
@@ -289,12 +609,23 @@ class HoloVisionEngine:
             "controls": controls_state,
             "holo_fx": self.holo_fx,
             "show_guide": self.show_guide,
+            "help_visible": help_visible,
+            "full_screenshot_path": full_screenshot_path,
+            "voice": voice_ui,
+            "executed_voice": executed_voice,
+            "should_quit": self._should_quit,
         }
         return frame, state
 
     def run(self):
-        """Open camera, run the real-time loop, and cleanly release resources."""
+        """Open camera, start voice listener, run real-time loop, and release resources."""
         self._ensure_detectors()
+        self._should_quit = False
+
+        if self.enable_voice and self.voice_controller is not None:
+            mic_started = self.voice_controller.start()
+            if mic_started:
+                self.speaker.speak("HoloVision online. Voice commands ready.")
 
         try:
             with self.camera:
@@ -305,7 +636,7 @@ class HoloVisionEngine:
                     self.window_size[1],
                 )
 
-                while True:
+                while not self._should_quit:
                     success, frame = self.camera.read()
                     if not success:
                         break
@@ -327,6 +658,19 @@ class HoloVisionEngine:
                         self.holo_fx = not self.holo_fx
                     elif key == ord("g"):
                         self.show_guide = not self.show_guide
+                    elif key == ord("v") and self.voice_controller is not None:
+                        enabled = self.voice_controller.toggle_enabled()
+                        self._show_toast(f"VOICE MIC: {'ON' if enabled else 'MUTED'}")
+                    elif key == ord("m") and self.speaker is not None:
+                        if self.speaker.muted:
+                            self.speaker.unmute()
+                            self._show_toast("VOICE FEEDBACK: ON")
+                        else:
+                            self.speaker.mute()
+                            self._show_toast("VOICE FEEDBACK: MUTED")
+                    elif key in (ord("?"), ord("/")):
+                        now = self.scanner._time()
+                        self._help_until = 0.0 if now < self._help_until else now + 8.0
 
                     if (
                         cv2.getWindowProperty(
@@ -339,4 +683,8 @@ class HoloVisionEngine:
         except RuntimeError as err:
             print(f"Error: {err}")
         finally:
+            if self.voice_controller is not None:
+                self.voice_controller.stop()
+            if self.speaker is not None:
+                self.speaker.close()
             cv2.destroyAllWindows()

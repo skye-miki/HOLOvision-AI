@@ -10,6 +10,7 @@ A real-time computer vision system combining **two-hand tracking**, **gesture re
 - Real-time YOLOv8 object detection with holographic AI Scanner (lock-on reticle, floating object info card, and gesture-triggered cropped snapshots)
 - Interactive air UI: pinch- or hover-clickable floating buttons (`YOLO`, `HANDS`, `+ OBJECT`, `RESET`) and a live pinch-draggable YOLO confidence slider
 - Velocity-adaptive hand landmark smoothing (eliminates jitter while keeping fast drags lag-free)
+- Non-blocking hands-free Voice Commands & offline spoken TTS feedback (`"find phone"`, `"count objects"`, `"how many cups"`, `"full screenshot"`, `"what is this"`, `"take a photo"`, `"spawn orb"`, `"set confidence 70"`, `"what time is it"`, `"help"`, `"status"`, `"shut down"`) with a live HUD audio level visualizer and floating Voice Help card
 - Holographic HD widescreen interface (`1280×720` capture): compact chamfered telemetry dock with spinning ring emblem, visual 5-finger bar matrix, rotating targeting reticles, cyan holographic hand skeleton, glowing virtual orbs with motion trails & inertia physics, and a bottom Quick-Guide bar
 - Smoothed real-time FPS counter and unified semi-transparent HUD
 - Modular architecture (`Camera`, `HoloVisionEngine`, `FPSCounter`) with automated unit tests
@@ -20,6 +21,7 @@ A real-time computer vision system combining **two-hand tracking**, **gesture re
 - **OpenCV** (`opencv-python`)
 - **MediaPipe** (`0.10.21`)
 - **Ultralytics YOLOv8** (`ultralytics` + `torch`)
+- **Speech & Audio:** `sounddevice`, `SpeechRecognition`, `pyttsx3`
 - **NumPy**
 
 ## Project Structure
@@ -46,9 +48,13 @@ HoloVision AI/
 │   │   ├── holo_effects.py    # Fingertip targeting cursors, pinch arcs & viewport HUD
 │   │   ├── hud.py             # Neon holographic Heads-Up Display
 │   │   └── virtual_objects.py # Glowing virtual orbs with trails, physics & targeting
-│   └── utils/
-│       ├── fps.py             # Smoothed FPS counter
-│       └── smoothing.py       # Velocity-adaptive multi-hand landmark smoother
+│   ├── utils/
+│   │   ├── fps.py             # Smoothed FPS counter
+│   │   └── smoothing.py       # Velocity-adaptive multi-hand landmark smoother
+│   └── voice/
+│       ├── command_parser.py  # Natural-language voice command parser
+│       ├── speaker.py         # Non-blocking offline TTS speaker
+│       └── voice_controller.py # Background sounddevice VAD + STT listener
 ├── tests/
 ├── assets/
 └── doc/
@@ -81,6 +87,10 @@ python main.py
 - **Show `Peace` gesture (or press `c`):** Saves a clean cropped snapshot of the locked/targeted object to `screenshots/`.
 - **Hold `Fist` gesture (or press `x`):** Unlocks the current target.
 - **Top-right Floating Controls:** Hover (`~0.45s` dwell) or pinch over `YOLO: ON/OFF`, `HANDS: ON/OFF`, `+ OBJECT`, or `RESET`; pinch and slide `YOLO CONF` (`15%–90%`) to adjust detection confidence live.
+- **Voice Commands:** Speak commands hands-free (optionally prefixed with `"HoloVision"`): `"find <object>"` (e.g. `"find phone"`, `"lock bottle"`), `"count objects"` / `"how many <object>"`, `"what is this"`, `"take a photo"`, `"full screenshot"`, `"unlock"`, `"spawn orb"`, `"reset"`, `"yolo on/off"`, `"hands on/off"`, `"set confidence 70"`, `"what time is it"`, `"what is the date"`, `"help"` / `"hide help"`, `"status"`, `"mute/unmute"`, or `"shut down"`.
+- **Press `?`:** Toggle the floating Voice Command Cheat Sheet card.
+- **Press `v`:** Toggle voice microphone listening on/off.
+- **Press `m`:** Mute/unmute spoken TTS feedback.
 - **Press `g`:** Toggle the bottom Quick-Guide bar on/off live.
 - **Press `h`:** Toggle holographic visual effects (`Holo FX`) on/off live.
 - **Press `q` or `Esc`** (or close the window): Exit cleanly.

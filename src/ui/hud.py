@@ -30,6 +30,7 @@ class HUD:
         target_name=None,
         scanner_status=None,
         tick=0.0,
+        voice_state=None,
     ):
         x1, y1, x2, y2 = self.PANEL_RECT
 
@@ -167,3 +168,75 @@ class HUD:
                 1,
                 cv2.LINE_AA,
             )
+
+        if voice_state is not None:
+            self._draw_voice_module(frame, voice_state)
+
+    def _draw_voice_module(self, frame, voice_state):
+        x1, _, x2, y2 = self.PANEL_RECT
+        vx1, vy1 = x1, y2 + 8
+        vx2, vy2 = x2, y2 + 54
+
+        status = str(voice_state.get("status", "OFF")).upper()
+        mic_level = float(voice_state.get("mic_level", 0.0))
+        transcript = str(voice_state.get("transcript", "")).strip()
+
+        if status == "HEARING":
+            dot_color = HOLO_GREEN
+            border_color = HOLO_GREEN
+        elif status == "THINKING":
+            dot_color = HOLO_GOLD
+            border_color = HOLO_GOLD
+        elif status == "LISTENING":
+            dot_color = HOLO_CYAN
+            border_color = HOLO_SOFT_CYAN
+        else:
+            dot_color = (110, 120, 135)
+            border_color = (85, 95, 110)
+
+        draw_chamfered_panel(
+            frame,
+            (vx1, vy1, vx2, vy2),
+            fill_color=HOLO_GLASS,
+            border_color=border_color,
+            alpha=0.58,
+            cut=8,
+            border_thickness=1,
+        )
+
+        # Status dot + label
+        cv2.circle(frame, (vx1 + 14, vy1 + 16), 4, dot_color, cv2.FILLED, cv2.LINE_AA)
+        cv2.putText(
+            frame,
+            f"VOICE: {status[:9]}",
+            (vx1 + 24, vy1 + 20),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.38,
+            dot_color,
+            1,
+            cv2.LINE_AA,
+        )
+
+        # 6-bar real-time audio level meter
+        meter_x = vx2 - 60
+        meter_base_y = vy1 + 21
+        active_bars = max(0, min(6, int(round(mic_level * 6))))
+        for idx in range(6):
+            bx = meter_x + idx * 8
+            bar_h = 4 + idx * 2
+            col = HOLO_GREEN if idx < active_bars else (48, 54, 64)
+            cv2.rectangle(frame, (bx, meter_base_y - bar_h), (bx + 5, meter_base_y), col, -1)
+
+        # Last transcript or concise hint
+        subtext = f'"{transcript[:22]}"' if transcript else 'Say "help" | V: Mic'
+        sub_color = HOLO_TEXT if transcript else HOLO_MUTED
+        cv2.putText(
+            frame,
+            subtext,
+            (vx1 + 12, vy2 - 8),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.34,
+            sub_color,
+            1,
+            cv2.LINE_AA,
+        )

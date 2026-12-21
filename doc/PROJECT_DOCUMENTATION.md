@@ -1,5 +1,5 @@
 # 🚀 HoloVision AI
-### Version: 0.15.0
+### Version: 0.16.1
 **Developer:** Akash.p(skye)
 
 ---
@@ -76,9 +76,13 @@ HoloVision AI/
 │   │   ├── holo_effects.py
 │   │   ├── hud.py
 │   │   └── virtual_objects.py
-│   └── utils/
-│       ├── fps.py
-│       └── smoothing.py
+│   ├── utils/
+│   │   ├── fps.py
+│   │   └── smoothing.py
+│   └── voice/
+│       ├── command_parser.py
+│       ├── speaker.py
+│       └── voice_controller.py
 ├── tests/
 ├── assets/
 │   ├── images/
@@ -651,6 +655,43 @@ Version: v0.15.0
 
 Next: Milestone 16 — Voice Commands / AI Object Assistant
 
+---
+
+# ✅ Milestone 16 — Voice Commands & Spoken Feedback
+
+## Goal
+Enable hands-free voice control and spoken responses in real time without blocking the webcam processing loop.
+
+## Features Added
+- `command_parser.py` (`src/voice/command_parser.py`): natural-language command matcher with optional wake-word stripping (`"Hey HoloVision..."`), synonym support, and numeric confidence parsing (`"set confidence 70%"`)
+- `speaker.py` (`src/voice/speaker.py`): non-blocking background TTS worker using offline Windows SAPI (`pyttsx3`) with mute/unmute support
+- `voice_controller.py` (`src/voice/voice_controller.py`): daemon `sounddevice` microphone stream with energy-based Voice Activity Detection (VAD), 300ms pre-roll buffering, real-time RMS audio level metering, and background `SpeechRecognition` transcription
+- Live Voice Telemetry pill below the HUD dock showing mic state (`LISTENING`, `HEARING`, `THINKING`, `MUTED`), a 6-bar real-time audio meter, and the most recent heard transcript
+- Full voice control over scanner lock/unlock, object identification (`"what is this"`), clean snapshots, orb spawning/reset, YOLO & skeleton toggles, confidence adjustment, system status reports, and clean shutdown
+- Smart Scene & Scanner voice pack (`v0.16.1`): `"find <object>"` / `"lock <object>"` with natural COCO synonym matching (`phone -> cell phone`, `people -> person`, etc.), `"count objects"` / `"how many <object>"`, `"full screenshot"` (saves full holographic UI view), spoken local `"time"` & `"date"`, and a centered holographic `"help"` command cheat sheet card (also toggled via `?`)
+- Live keyboard shortcuts: `v` (toggle voice mic), `m` (mute/unmute spoken feedback), `?` (toggle voice help card), plus `g` (toggle bottom Quick-Guide bar)
+
+## Files
+- Created: `src/voice/command_parser.py`, `src/voice/speaker.py`, `src/voice/voice_controller.py`
+- Created: `tests/test_voice.py`
+- Modified: `src/core/engine.py`, `src/ui/hud.py`, `src/ui/holo_effects.py`, `src/object_detection/object_scanner.py`, `requirements.txt`, `README.md`
+
+## Concepts Learned
+- Multi-Threaded Audio Streaming & Producer-Consumer Queues
+- Energy-Based Voice Activity Detection (VAD) & Pre-Roll Buffering
+- Non-Blocking Background Text-to-Speech (TTS)
+- Natural-Language Intent & Parameter Parsing
+
+## Result
+Users can now control HoloVision AI completely hands-free with natural voice commands and hear spoken answers about detected real-world objects while maintaining smooth real-time video FPS.
+
+## Status
+✅ Completed
+
+Version: v0.16.0
+
+Next: Milestone 17 — Gesture Shortcuts / Face & Gaze Tracking / AI Vision Assistant
+
 # 📚 Engineering Concepts Learned
 
 ✔ Virtual Environments
@@ -715,9 +756,9 @@ Next: Milestone 16 — Voice Commands / AI Object Assistant
 
 ---
 
-## Phase 4
+## Phase 4 (In Progress)
 
-- [ ] Voice Commands
+- [x] Voice Commands
 - [ ] Face Recognition
 - [ ] Eye Tracking
 - [ ] Gesture Shortcuts
@@ -736,10 +777,10 @@ Next: Milestone 16 — Voice Commands / AI Object Assistant
 # 📈 Current Progress
 
 ```
-████████████████░░░░ 80%
+█████████████████░░░ 85%
 ```
 
-Version: **0.15.0**
+Version: **0.16.1**
 
 ---
 

@@ -309,7 +309,7 @@ class ObjectScanner:
         frame_shape,
         card_w=205,
         card_h=118,
-        hud_rect=(10, 10, 235, 295),
+        hud_rect=(10, 10, 235, 314),
         toolbar_rect=(250, 10, 630, 98),
     ):
         """Compute an on-screen card rectangle that avoids clipping, HUD, and top toolbar."""

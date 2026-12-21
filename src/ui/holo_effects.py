@@ -125,7 +125,7 @@ def draw_holo_ring(
     cv2.circle(frame, (cx, cy), max(2, r // 7), primary_color, cv2.FILLED, cv2.LINE_AA)
 
 
-def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.15.0", show_guide=True):
+def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.16.0", show_guide=True):
     """Draw subtle holographic visor framing, telemetry edge ticks, clock, and guide bar."""
     h, w = frame.shape[:2]
     margin = 4
@@ -187,10 +187,10 @@ def draw_holo_frame_overlay(frame, tick=0.0, version_tag="v0.15.0", show_guide=T
     # Bottom-center easy-to-read Quick Guide Pill
     if show_guide:
         if w >= 900:
-            guide = "PINCH: Grab Orb  |  POINT: Scan Object  |  PEACE: Snapshot  |  FIST: Unlock  |  G: Guide  H: FX  Q: Quit"
-            scale = 0.43
+            guide = "PINCH: Grab Orb | POINT: Scan | PEACE: Snap | FIST: Unlock | V: Voice | M: Mute | G: Guide | H: FX | Q: Quit"
+            scale = 0.41
         else:
-            guide = "PINCH: Grab | POINT: Scan | PEACE: Snap | FIST: Unlock | G: Guide"
+            guide = "PINCH: Grab | POINT: Scan | PEACE: Snap | V: Voice | G: Guide"
             scale = 0.34
 
         (gw, gh), _ = cv2.getTextSize(guide, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -280,3 +280,118 @@ def draw_hand_cursors(frame, all_hands, hands_pinch, tick=0.0):
             cv2.circle(frame, (tx, ty), 4, color, 1, cv2.LINE_AA)
             if is_pinching:
                 cv2.circle(frame, (mx, my), 5, HOLO_GREEN, cv2.FILLED, cv2.LINE_AA)
+
+
+def draw_voice_help_overlay(frame):
+    """Render a centered, cleanly aligned holographic Voice Command Cheat Sheet."""
+    h, w = frame.shape[:2]
+    wide = w >= 900
+    card_w = min(600, w - 40) if wide else min(520, w - 28)
+    card_h = min(356, h - 70) if wide else min(312, h - 64)
+    x1 = (w - card_w) // 2
+    y1 = max(24, (h - card_h) // 2)
+    x2 = x1 + card_w
+    y2 = y1 + card_h
+
+    draw_chamfered_panel(
+        frame,
+        (x1, y1, x2, y2),
+        fill_color=HOLO_GLASS,
+        border_color=HOLO_CYAN,
+        alpha=0.82,
+        cut=14,
+        border_thickness=2,
+        accent_color=HOLO_GOLD,
+    )
+
+    cv2.putText(
+        frame,
+        "VOICE COMMANDS // HOLOVISION AI",
+        (x1 + 22, y1 + 30),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.56 if wide else 0.45,
+        HOLO_CYAN,
+        2 if wide else 1,
+        cv2.LINE_AA,
+    )
+    cv2.line(frame, (x1 + 16, y1 + 42), (x2 - 16, y1 + 42), HOLO_SOFT_CYAN, 1)
+
+    sections = [
+        (
+            "SCANNER & SCENE",
+            HOLO_GOLD,
+            [
+                ('"find phone" / "lock bottle"', "Search & lock named object"),
+                ('"what is this" / "identify"', "Describe target or scene"),
+                ('"count objects" / "how many cups"', "Count visible detections"),
+                ('"take a photo" / "full screenshot"', "Save crop or full HUD view"),
+                ('"unlock"', "Clear current locked target"),
+            ],
+        ),
+        (
+            "WORKSPACE & SYSTEM",
+            HOLO_GREEN,
+            [
+                ('"spawn orb" / "reset"', "Add orb or reset workspace"),
+                ('"yolo on/off" / "hands on/off"', "Toggle vision layers"),
+                ('"set confidence 70"', "Adjust YOLO threshold live"),
+                ('"what time is it" / "date"', "Spoken local time & date"),
+                ('"status" / "mute" / "shut down"', "Report, mute, or exit app"),
+            ],
+        ),
+    ]
+
+    cy = y1 + 66
+    scale = 0.41 if wide else 0.33
+    line_step = 21 if wide else 18
+    desc_x = x1 + (305 if wide else 255)
+
+    for heading, heading_color, rows in sections:
+        cv2.putText(
+            frame,
+            heading,
+            (x1 + 22, cy),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            scale + 0.03,
+            heading_color,
+            1,
+            cv2.LINE_AA,
+        )
+        cy += line_step
+        for cmd_text, desc_text in rows:
+            cv2.putText(
+                frame,
+                cmd_text,
+                (x1 + 26, cy),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                scale,
+                HOLO_CYAN,
+                1,
+                cv2.LINE_AA,
+            )
+            cv2.putText(
+                frame,
+                desc_text,
+                (desc_x, cy),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                scale,
+                HOLO_TEXT,
+                1,
+                cv2.LINE_AA,
+            )
+            cy += line_step
+        cy += 10
+
+    cv2.line(frame, (x1 + 16, y2 - 30), (x2 - 16, y2 - 30), HOLO_SOFT_CYAN, 1)
+    footer = 'Say "hide help" or press ? to close'
+    (fw, _), _ = cv2.getTextSize(footer, cv2.FONT_HERSHEY_SIMPLEX, 0.39, 1)
+    cv2.putText(
+        frame,
+        footer,
+        (x1 + (card_w - fw) // 2, y2 - 11),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.39,
+        HOLO_MUTED,
+        1,
+        cv2.LINE_AA,
+    )
